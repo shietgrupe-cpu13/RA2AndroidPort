@@ -21,9 +21,10 @@ jobs:
         run: |
           set -Eeuo pipefail
           log="$RUNNER_TEMP/private-native.log"
+          exec 3>&1 4>&2
           exec >"$log" 2>&1
           stage="runner setup"
-          trap 'code=$?; echo "Private native validation failed during: $stage. Diagnostics are withheld from this public run." >> "$GITHUB_STEP_SUMMARY"; exit "$code"' ERR
+          trap 'code=$?; printf "::error::Private validation failed during %s; diagnostics are withheld.\n" "$stage" >&3; echo "Private native validation failed during: $stage. Diagnostics are withheld from this public run." >> "$GITHUB_STEP_SUMMARY"; exit "$code"' ERR
           if [[ -z "$GH_TOKEN" ]]; then
             echo "RA2_PRIVATE_TOKEN is unavailable" >&2
             exit 1
