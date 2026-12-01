@@ -10,14 +10,27 @@ concurrency:
 jobs:
   host-regressions:
     if: github.repository == 'shietgrupe-cpu13/RA2AndroidPort' && github.ref == 'refs/heads/ci/vanilla-fidelity-android'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
+      - name: Install host tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build ccache python3-cryptography
+      - name: Identify host toolchain
+        id: toolchain
+        shell: bash
+        run: echo "fingerprint=ubuntu24-gcc$(g++ -dumpfullversion)-ccache$(ccache --version | head -n1 | tr -cd '0-9.')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/ra2-private-ccache.enc
+          key: ra2-private-ccache-v1-${{ steps.toolchain.outputs.fingerprint }}-${{ github.sha }}
+          restore-keys: |
+            ra2-private-ccache-v1-${{ steps.toolchain.outputs.fingerprint }}-
       - name: Run private native regression suite
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.RA2_PRIVATE_TOKEN }}
           PRIVATE_REF: ${{ secrets.RA2_PRIVATE_REF }}
+          RA2_CACHE_KEY: ${{ secrets.RA2_CACHE_KEY }}
         run: |
           set -Eeuo pipefail
           log="$RUNNER_TEMP/private-native.log"
@@ -33,8 +46,6 @@ jobs:
             echo "Invalid source ref" >&2
             exit 1
           fi
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ninja-build ccache
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           stage="private checkout"
           git -c "http.extraheader=AUTHORIZATION: basic $auth" clone --quiet --depth 1 --branch "$PRIVATE_REF" https://github.com/shietgrupe-cpu13/RA2AndroidPort-private.git "$RUNNER_TEMP/private-source"
@@ -43,6 +54,26 @@ jobs:
           export CCACHE_DIR="$RUNNER_TEMP/private-ccache"
           export CCACHE_COMPILERCHECK=content
           export CCACHE_COMPRESS=1
+          export CCACHE_BASEDIR="$RUNNER_TEMP"
+          mkdir -p "$CCACHE_DIR"
+          ccache --max-size=512M
+          if [[ -s "$RUNNER_TEMP/ra2-private-ccache.enc" ]]; then
+            stage="private cache decryption"
+            export RA2_CACHE_KEY
+            python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+          blob = Path(os.environ["RUNNER_TEMP"], "ra2-private-ccache.enc").read_bytes()
+          key = bytes.fromhex(os.environ["RA2_CACHE_KEY"])
+          if len(key) != 32 or len(blob) < 29:
+              raise SystemExit("invalid encrypted cache")
+          plain = AESGCM(key).decrypt(blob[:12], blob[12:], b"ra2-private-ccache-v1")
+          Path(os.environ["RUNNER_TEMP"], "ra2-private-ccache.tar.gz").write_bytes(plain)
+          PY
+            tar -xzf "$RUNNER_TEMP/ra2-private-ccache.tar.gz" -C "$CCACHE_DIR"
+          fi
           stage="native configuration"
           cmake -S . -B "$RUNNER_TEMP/build-host" -G Ninja -DRA2_BUILD_ENGINE=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           stage="native build"
@@ -53,4 +84,24 @@ jobs:
           "$RUNNER_TEMP/build-host/ra2assets_tests" --test-case='*AI building quarry skips buildings its leader cannot damage*'
           stage="full registered host suite"
           ctest --test-dir "$RUNNER_TEMP/build-host" --output-on-failure
+          stage="private cache encryption"
+          tar -czf "$RUNNER_TEMP/ra2-private-ccache.tar.gz" -C "$CCACHE_DIR" .
+          export RA2_CACHE_KEY
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+          root = Path(os.environ["RUNNER_TEMP"])
+          key = bytes.fromhex(os.environ["RA2_CACHE_KEY"])
+          nonce = os.urandom(12)
+          plain = (root / "ra2-private-ccache.tar.gz").read_bytes()
+          encrypted = nonce + AESGCM(key).encrypt(nonce, plain, b"ra2-private-ccache-v1")
+          (root / "ra2-private-ccache.enc").write_bytes(encrypted)
+          PY
           echo "Private host build, focused regressions, and registered native tests passed." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/cache/save@v4
+        if: success()
+        with:
+          path: ${{ runner.temp }}/ra2-private-ccache.enc
+          key: ra2-private-ccache-v1-${{ steps.toolchain.outputs.fingerprint }}-${{ github.sha }}
