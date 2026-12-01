@@ -1,11 +1,7 @@
 name: Private native regressions
 on:
-  workflow_dispatch:
-    inputs:
-      private_ref:
-        description: Private source branch or tag to validate
-        required: true
-        type: string
+  push:
+    branches: [ci/vanilla-fidelity-android]
 permissions:
   contents: read
 concurrency:
@@ -21,7 +17,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.RA2_PRIVATE_TOKEN }}
-          PRIVATE_REF: ${{ inputs.private_ref }}
+          PRIVATE_REF: ${{ secrets.RA2_PRIVATE_REF }}
         run: |
           set -Eeuo pipefail
           log="$RUNNER_TEMP/private-native.log"
