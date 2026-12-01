@@ -1,0 +1,35 @@
+name: Private CI access check
+on:
+  push:
+    branches: [ci/vanilla-fidelity-android]
+    paths: ['.github/workflows/private-ci-access.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'shietgrupe-cpu13/RA2AndroidPort' && github.ref == 'refs/heads/ci/vanilla-fidelity-android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify private repository access
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RA2_PRIVATE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo '::error::RA2_PRIVATE_TOKEN is missing or unavailable.'
+            exit 1
+          fi
+          repo=shietgrupe-cpu13/RA2AndroidPort-private
+          if ! gh api "repos/$repo" --jq '.private' 2>/dev/null | grep -qx true; then
+            echo '::error::Private repository access check failed.'
+            exit 1
+          fi
+          if ! gh api "repos/$repo/contents/AGENTS.md?ref=build306-overhaul" --silent 2>/dev/null; then
+            echo '::error::Private source read check failed.'
+            exit 1
+          fi
+          echo 'Private repository and source read access verified.'
+          echo 'Private output write access is not tested by this read-only check.'
