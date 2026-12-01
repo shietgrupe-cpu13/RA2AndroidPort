@@ -22,7 +22,8 @@ jobs:
           set -Eeuo pipefail
           log="$RUNNER_TEMP/private-native.log"
           exec >"$log" 2>&1
-          trap 'code=$?; echo "Private native validation failed; diagnostics are withheld from this public run." >> "$GITHUB_STEP_SUMMARY"; exit "$code"' ERR
+          stage="runner setup"
+          trap 'code=$?; echo "Private native validation failed during: $stage. Diagnostics are withheld from this public run." >> "$GITHUB_STEP_SUMMARY"; exit "$code"' ERR
           if [[ -z "$GH_TOKEN" ]]; then
             echo "RA2_PRIVATE_TOKEN is unavailable" >&2
             exit 1
@@ -34,15 +35,21 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq ninja-build ccache
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          stage="private checkout"
           git -c "http.extraheader=AUTHORIZATION: basic $auth" clone --quiet --depth 1 --branch "$PRIVATE_REF" https://github.com/shietgrupe-cpu13/RA2AndroidPort-private.git "$RUNNER_TEMP/private-source"
           unset auth GH_TOKEN
           cd "$RUNNER_TEMP/private-source"
           export CCACHE_DIR="$RUNNER_TEMP/private-ccache"
           export CCACHE_COMPILERCHECK=content
           export CCACHE_COMPRESS=1
+          stage="native configuration"
           cmake -S . -B "$RUNNER_TEMP/build-host" -G Ninja -DRA2_BUILD_ENGINE=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          stage="native build"
           cmake --build "$RUNNER_TEMP/build-host" --target ra2assets_tests --parallel 4
+          stage="Build 306 focused regressions"
           "$RUNNER_TEMP/build-host/ra2assets_tests" --test-case='*Build306*'
+          stage="AI quarry regression"
           "$RUNNER_TEMP/build-host/ra2assets_tests" --test-case='*AI building quarry skips buildings its leader cannot damage*'
+          stage="full registered host suite"
           ctest --test-dir "$RUNNER_TEMP/build-host" --output-on-failure
           echo "Private host build, focused regressions, and registered native tests passed." >> "$GITHUB_STEP_SUMMARY"
