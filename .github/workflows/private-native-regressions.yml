@@ -26,6 +26,7 @@ jobs:
           restore-keys: |
             ra2-private-ccache-v1-${{ steps.toolchain.outputs.fingerprint }}-
       - name: Run private native regression suite
+        id: private-validation
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.RA2_PRIVATE_TOKEN }}
@@ -37,7 +38,49 @@ jobs:
           exec 3>&1 4>&2
           exec >"$log" 2>&1
           stage="runner setup"
-          trap 'code=$?; printf "::error::Private validation failed during %s; diagnostics are withheld.\n" "$stage" >&3; echo "Private native validation failed during: $stage. Diagnostics are withheld from this public run." >> "$GITHUB_STEP_SUMMARY"; exit "$code"' ERR
+          encrypt_ccache() {
+            if [[ -n "${CCACHE_DIR:-}" && -d "$CCACHE_DIR" && ${#RA2_CACHE_KEY} -eq 64 ]]; then
+              env -u GH_TOKEN tar -czf "$RUNNER_TEMP/ra2-private-ccache.tar.gz" -C "$CCACHE_DIR" .
+              PRIVATE_CACHE="$RUNNER_TEMP/ra2-private-ccache.enc" env -u GH_TOKEN python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+          root = Path(os.environ["RUNNER_TEMP"])
+          key = bytes.fromhex(os.environ["RA2_CACHE_KEY"])
+          nonce = os.urandom(12)
+          plain = (root / "ra2-private-ccache.tar.gz").read_bytes()
+          encrypted = nonce + AESGCM(key).encrypt(nonce, plain, b"ra2-private-ccache-v1")
+          Path(os.environ["PRIVATE_CACHE"]).write_bytes(encrypted)
+          PY
+              echo "cache-ready=true" >> "$GITHUB_OUTPUT"
+            fi
+          }
+          on_failure() {
+            code=$?
+            trap - ERR
+            encrypt_ccache || true
+            if [[ -s "$log" && ${#RA2_CACHE_KEY} -eq 64 ]]; then
+              PRIVATE_DIAG="$RUNNER_TEMP/ra2-public-run-${GITHUB_RUN_ID}.log.enc" env -u GH_TOKEN python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+          log = Path(os.environ["RUNNER_TEMP"], "private-native.log").read_bytes()
+          key = bytes.fromhex(os.environ["RA2_CACHE_KEY"])
+          nonce = os.urandom(12)
+          encrypted = nonce + AESGCM(key).encrypt(nonce, log, b"ra2-private-diagnostic-v1")
+          Path(os.environ["PRIVATE_DIAG"]).write_bytes(encrypted)
+          PY
+              if [[ -s "$RUNNER_TEMP/ra2-public-run-${GITHUB_RUN_ID}.log.enc" ]]; then
+                gh release upload private-ci-diagnostics "$RUNNER_TEMP/ra2-public-run-${GITHUB_RUN_ID}.log.enc" --repo shietgrupe-cpu13/RA2AndroidPort-private >/dev/null 2>&1 || true
+              fi
+            fi
+            printf "::error::Private validation failed during %s; diagnostics are withheld.\n" "$stage" >&3
+            echo "Private native validation failed during: $stage. Diagnostics are withheld from this public run." >> "$GITHUB_STEP_SUMMARY"
+            exit "$code"
+          }
+          trap on_failure ERR
           if [[ -z "$GH_TOKEN" ]]; then
             echo "RA2_PRIVATE_TOKEN is unavailable" >&2
             exit 1
@@ -49,7 +92,7 @@ jobs:
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           stage="private checkout"
           git -c "http.extraheader=AUTHORIZATION: basic $auth" clone --quiet --depth 1 --branch "$PRIVATE_REF" https://github.com/shietgrupe-cpu13/RA2AndroidPort-private.git "$RUNNER_TEMP/private-source"
-          unset auth GH_TOKEN
+          unset auth
           cd "$RUNNER_TEMP/private-source"
           export CCACHE_DIR="$RUNNER_TEMP/private-ccache"
           export CCACHE_COMPILERCHECK=content
@@ -75,33 +118,20 @@ jobs:
             tar -xzf "$RUNNER_TEMP/ra2-private-ccache.tar.gz" -C "$CCACHE_DIR"
           fi
           stage="native configuration"
-          cmake -S . -B "$RUNNER_TEMP/build-host" -G Ninja -DRA2_BUILD_ENGINE=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          env -u GH_TOKEN cmake -S . -B "$RUNNER_TEMP/build-host" -G Ninja -DRA2_BUILD_ENGINE=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           stage="native build"
-          cmake --build "$RUNNER_TEMP/build-host" --target ra2assets_tests --parallel 4
+          env -u GH_TOKEN cmake --build "$RUNNER_TEMP/build-host" --target ra2assets_tests --parallel 4
           stage="Build 306 focused regressions"
-          "$RUNNER_TEMP/build-host/ra2assets_tests" --test-case='*Build306*'
+          env -u GH_TOKEN "$RUNNER_TEMP/build-host/ra2assets_tests" --test-case='*Build306*'
           stage="AI quarry regression"
-          "$RUNNER_TEMP/build-host/ra2assets_tests" --test-case='*AI building quarry skips buildings its leader cannot damage*'
+          env -u GH_TOKEN "$RUNNER_TEMP/build-host/ra2assets_tests" --test-case='*AI building quarry skips buildings its leader cannot damage*'
           stage="full registered host suite"
-          ctest --test-dir "$RUNNER_TEMP/build-host" --output-on-failure
+          env -u GH_TOKEN ctest --test-dir "$RUNNER_TEMP/build-host" --output-on-failure
           stage="private cache encryption"
-          tar -czf "$RUNNER_TEMP/ra2-private-ccache.tar.gz" -C "$CCACHE_DIR" .
-          export RA2_CACHE_KEY
-          python3 - <<'PY'
-          import os
-          from pathlib import Path
-          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-
-          root = Path(os.environ["RUNNER_TEMP"])
-          key = bytes.fromhex(os.environ["RA2_CACHE_KEY"])
-          nonce = os.urandom(12)
-          plain = (root / "ra2-private-ccache.tar.gz").read_bytes()
-          encrypted = nonce + AESGCM(key).encrypt(nonce, plain, b"ra2-private-ccache-v1")
-          (root / "ra2-private-ccache.enc").write_bytes(encrypted)
-          PY
+          encrypt_ccache
           echo "Private host build, focused regressions, and registered native tests passed." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/cache/save@v4
-        if: success()
+        if: always() && steps.private-validation.outputs.cache-ready == 'true'
         with:
           path: ${{ runner.temp }}/ra2-private-ccache.enc
           key: ra2-private-ccache-v1-${{ steps.toolchain.outputs.fingerprint }}-${{ github.sha }}
