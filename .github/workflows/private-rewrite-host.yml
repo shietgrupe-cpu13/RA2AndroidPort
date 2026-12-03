@@ -107,6 +107,9 @@ jobs:
           cmake -S . -B "$RUNNER_TEMP/build" -G Ninja -DRA2_BUILD_ENGINE=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           stage="native build"
           cmake --build "$RUNNER_TEMP/build" --target yr_core_tests ra2assets_tests --parallel 4
+          stage="recovered MIX archive focused regression"
+          "$RUNNER_TEMP/build/ra2assets_tests" --test-case='*mix*'
+          "$RUNNER_TEMP/build/yr_core_tests" --test-case='YR core MIX*'
           stage="LCW focused regression"
           "$RUNNER_TEMP/build/yr_core_tests" --test-case='YR core LCW*'
           stage="damage kernel focused regression"
