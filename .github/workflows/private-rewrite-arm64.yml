@@ -216,10 +216,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.RA2_PRIVATE_TOKEN }}
           RA2_CACHE_KEY: ${{ secrets.RA2_CACHE_KEY }}
+          EVIDENCE_KEY: ${{ secrets.RA2_GZF_EVIDENCE_KEY }}
           FAILED_RUN_ID: ${{ inputs.failed_run_id }}
         run: |
           set -Eeuo pipefail
-          [[ "$FAILED_RUN_ID" =~ ^[0-9]+$ && ${#RA2_CACHE_KEY} -eq 64 && -n "$GH_TOKEN" ]]
+          [[ "$FAILED_RUN_ID" =~ ^[0-9]+$ && ${#RA2_CACHE_KEY} -eq 64 && ${#EVIDENCE_KEY} -eq 64 && -n "$GH_TOKEN" ]]
           gh release download private-ci-diagnostics \
             --repo shietgrupe-cpu13/RA2AndroidPort-private \
             --pattern "rewrite-arm64-${FAILED_RUN_ID}.log.enc" \
@@ -254,9 +255,15 @@ jobs:
           result = nonce + AESGCM(key).encrypt(nonce, excerpt.encode(), b"rewrite-analysis-v1")
           output = root / f"rewrite-arm64-analysis-{run_id}.txt.enc"
           output.write_bytes(result)
+          review_key = bytes.fromhex(os.environ["EVIDENCE_KEY"])
+          review_nonce = os.urandom(12)
+          review = review_nonce + AESGCM(review_key).encrypt(
+              review_nonce, excerpt.encode(), b"rewrite-analysis-v1")
+          (root / f"rewrite-arm64-review-{run_id}.txt.enc").write_bytes(review)
           print(f"Private diagnostic extraction completed for run {run_id}; excerpt bytes={len(excerpt.encode())}.")
           PY
           gh release upload private-ci-diagnostics \
             "$RUNNER_TEMP/rewrite-arm64-analysis-${FAILED_RUN_ID}.txt.enc" \
+            "$RUNNER_TEMP/rewrite-arm64-review-${FAILED_RUN_ID}.txt.enc" \
             --repo shietgrupe-cpu13/RA2AndroidPort-private >/dev/null
           echo "Encrypted failure excerpt stored in the private diagnostics release; detailed content was not emitted to this public run." >> "$GITHUB_STEP_SUMMARY"
