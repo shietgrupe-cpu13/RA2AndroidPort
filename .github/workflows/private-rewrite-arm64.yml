@@ -169,6 +169,7 @@ jobs:
             tar -xzf "$RUNNER_TEMP/rewrite-gradle-deps.tar.gz" -C "$GRADLE_USER_HOME"
           fi
           cd "$RUNNER_TEMP/source/android"
+          stage="full private Android ARM64 build and launcher tests"
           gradle_attempt=0
           while true; do
             gradle_attempt=$((gradle_attempt + 1))
@@ -182,7 +183,9 @@ jobs:
               cat "$RUNNER_TEMP/gradle-attempt.log" >> "$log"
             fi
             if [[ "$gradle_attempt" -ge 3 ]] || ! grep -Eqi 'HTTP 429|status code 429|429 Too Many Requests' "$RUNNER_TEMP/gradle-attempt.log"; then
-              exit "$gradle_status"
+              # A direct exit bypasses Bash ERR traps and loses the encrypted
+              # private diagnostic. Re-raise a failure through the trap.
+              false
             fi
             printf 'Gradle dependency request was rate-limited (HTTP 429); retry %s/3 after backoff.\n' "$((gradle_attempt + 1))" >> "$log"
             sleep $((gradle_attempt * 20))
