@@ -123,7 +123,21 @@ jobs:
           missing = sorted({name for name in names if name not in symbols})
           if missing:
               raise SystemExit(f"integrated converted symbols missing from yr_core archive: {len(missing)}")
-          print(f"Integrated converted function symbols present in yr_core archive: {len(names)}.")
+          for entry in manifest["converted"].values():
+              if entry["integration_status"] == "COMPILED_INTO_TARGET_PENDING_TESTS":
+                  entry["integration_status"] = "LINKED_INTO_YR_CORE"
+          manifest["functions_compiled"] = len(names)
+          manifest["functions_linked_into_yr_core"] = len(names)
+          manifest["functions_integrated"] = len(names)
+          manifest["functions_runtime_integrated"] = 0
+          manifest["functions_rejected"] = max(0, manifest["functions_selected"] - len(names))
+          manifest["converted_function_behavior_tests"] = 0
+          manifest["runtime_ownership"] = "NOT_INTEGRATED_INTO_ANDROID_APP"
+          Path(sys.argv[1]).write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+                                      encoding="utf-8")
+          print(f"Converted definitions linked into the candidate yr_core archive: {len(names)}.")
+          if not names:
+              raise SystemExit("no converted definitions linked into the candidate yr_core archive")
           PY
           "$RUNNER_TEMP/rewrite-batch-build/yr_core_tests" --test-case='YR core HouseType *'
           python3 - "$RUNNER_TEMP/rewrite-batch-report.json" \
@@ -149,21 +163,33 @@ jobs:
           )
           print(
               "Private batch conversion counts: "
+              f"selected={conversion['functions_selected']}, "
               f"normalized={conversion['functions_normalized']}, "
-              f"integrated={conversion['functions_integrated']}, "
+              f"compiled={conversion['functions_compiled']}, "
+              f"linked-yr_core={conversion['functions_linked_into_yr_core']}, "
+              f"runtime-integrated={conversion['functions_runtime_integrated']}, "
+              f"rejected={conversion['functions_rejected']}, "
               f"manual-review={conversion['functions_manual_review']}, "
               "components compiled="
               f"{sum(item.get('syntax_check') == 'passed' for item in conversion['components'])}, "
               "components flagged for review="
               f"{sum(item.get('syntax_check') == 'failed_manual_review' for item in conversion['components'])}."
           )
+          print(
+              "Converted function behavior tests="
+              f"{conversion['converted_function_behavior_tests']}; "
+              f"runtime ownership={conversion['runtime_ownership']}."
+          )
           classes = Counter(item.get("syntax_error_class", "") for item in conversion["components"]
                             if item.get("syntax_check") == "failed_manual_review")
           if classes:
               print("Redacted compile review classes: " + ", ".join(
                   f"{name}={count}" for name, count in sorted(classes.items())))
-          if conversion["functions_normalized"] and not conversion["functions_integrated"]:
-              raise SystemExit("no converted functions compiled into the candidate target")
+          reasons = Counter(item["reason"].split(":", 1)[0]
+                            for item in conversion["manual_review"])
+          if reasons:
+              print("Redacted conversion review reasons: " + ", ".join(
+                  f"{name}={count}" for name, count in sorted(reasons.items())))
           print("Existing HouseType owner regression suite passed.")
           PY
       - name: Encrypt detailed private analysis output
