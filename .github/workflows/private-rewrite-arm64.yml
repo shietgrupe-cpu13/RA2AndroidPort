@@ -270,6 +270,9 @@ jobs:
           if not categories:
               categories.append("unclassified ARM64 gate failure")
           print("Redacted private ARM64 failure category: " + ", ".join(categories) + ".")
+          source_lines = sorted(set(re.findall(r"(?:^|\n)[^\n]*?:(\d+):\d+:\s*(?:fatal )?error:", low)))
+          if source_lines:
+              print("Redacted native diagnostic line numbers: " + ", ".join(source_lines) + ".")
           markers = (
               "FAILURE: Build failed with an exception.", "* What went wrong:",
               "Execution failed for task", "Could not resolve", "Could not find",

@@ -325,6 +325,8 @@ jobs:
               if "cmake error" in low or "ninja: error" in low: categories.append("build configuration/tool failure")
               if not categories: categories.append("unclassified host-gate failure")
               print("Redacted private host failure category: " + ", ".join(categories) + ".")
+              source_lines = sorted(set(re.findall(r"(?:^|\n)[^\n]*?:(\d+):\d+:\s*(?:fatal )?error:", low)))
+              if source_lines: print("Redacted native diagnostic line numbers: " + ", ".join(source_lines) + ".")
           batch_id = os.environ["BATCH_RUN_ID"]
           if batch_id:
               blob = (root / f"rewrite-batch-analysis-{batch_id}.enc").read_bytes()
@@ -340,6 +342,8 @@ jobs:
               exceptions = re.findall(r"^([A-Za-z_][A-Za-z_0-9]*(?:Error|Exception))(?::|$)", log, re.M)
               category = exceptions[-1] if exceptions else "analyzer setup or invariant failure"
               print("Redacted private batch-analysis failure class: " + category + ".")
+              assertion_lines = sorted(set(re.findall(r'File "[^"\n]*check_rewrite_batch_analysis\.py", line (\d+)', log)))
+              if assertion_lines: print("Redacted analyzer invariant line numbers: " + ", ".join(assertion_lines) + ".")
           PY
           echo "Redacted failure classes were derived from encrypted diagnostics; no private source text or symbols were emitted." >> "$GITHUB_STEP_SUMMARY"
 
