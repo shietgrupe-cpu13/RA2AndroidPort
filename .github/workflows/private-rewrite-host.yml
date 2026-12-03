@@ -17,6 +17,11 @@ on:
         required: false
         type: string
         default: ''
+      batch_analysis_run_id:
+        description: Produce a redacted error class from an encrypted batch-analysis log
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -24,7 +29,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   batch-analysis:
-    if: github.repository == 'shietgrupe-cpu13/RA2AndroidPort' && github.ref == 'refs/heads/ci/vanilla-fidelity-android' && !(github.event_name == 'workflow_dispatch' && (inputs.import_gzf || inputs.diagnostic_run_id != ''))
+    if: github.repository == 'shietgrupe-cpu13/RA2AndroidPort' && github.ref == 'refs/heads/ci/vanilla-fidelity-android' && !(github.event_name == 'workflow_dispatch' && (inputs.import_gzf || inputs.diagnostic_run_id != '' || inputs.batch_analysis_run_id != ''))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -140,7 +145,7 @@ jobs:
         run: echo "Dependency-aware source analysis failed; encrypted diagnostics are retained privately." >> "$GITHUB_STEP_SUMMARY"
 
   host:
-    if: github.repository == 'shietgrupe-cpu13/RA2AndroidPort' && github.ref == 'refs/heads/ci/vanilla-fidelity-android' && !(github.event_name == 'workflow_dispatch' && (inputs.import_gzf || inputs.diagnostic_run_id != ''))
+    if: github.repository == 'shietgrupe-cpu13/RA2AndroidPort' && github.ref == 'refs/heads/ci/vanilla-fidelity-android' && !(github.event_name == 'workflow_dispatch' && (inputs.import_gzf || inputs.diagnostic_run_id != '' || inputs.batch_analysis_run_id != ''))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -260,7 +265,7 @@ jobs:
           key: rewrite-host-ccache-v1-${{ steps.toolchain.outputs.fingerprint }}-${{ secrets.RA2_REWRITE_SHA }}
 
   host-diagnostic:
-    if: github.repository == 'shietgrupe-cpu13/RA2AndroidPort' && github.ref == 'refs/heads/ci/vanilla-fidelity-android' && github.event_name == 'workflow_dispatch' && inputs.diagnostic_run_id != ''
+    if: github.repository == 'shietgrupe-cpu13/RA2AndroidPort' && github.ref == 'refs/heads/ci/vanilla-fidelity-android' && github.event_name == 'workflow_dispatch' && (inputs.diagnostic_run_id != '' || inputs.batch_analysis_run_id != '')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -272,11 +277,20 @@ jobs:
           GH_TOKEN: ${{ secrets.RA2_PRIVATE_TOKEN }}
           RA2_CACHE_KEY: ${{ secrets.RA2_CACHE_KEY }}
           FAILED_RUN_ID: ${{ inputs.diagnostic_run_id }}
+          BATCH_RUN_ID: ${{ inputs.batch_analysis_run_id }}
         run: |
           set -Eeuo pipefail
-          [[ "$FAILED_RUN_ID" =~ ^[0-9]+$ && ${#RA2_CACHE_KEY} -eq 64 && -n "$GH_TOKEN" ]]
-          gh release download private-ci-diagnostics --repo shietgrupe-cpu13/RA2AndroidPort-private \
-            --pattern "rewrite-host-${FAILED_RUN_ID}.log.enc" --dir "$RUNNER_TEMP"
+          [[ -n "$FAILED_RUN_ID$BATCH_RUN_ID" && ${#RA2_CACHE_KEY} -eq 64 && -n "$GH_TOKEN" ]]
+          if [[ -n "$FAILED_RUN_ID" ]]; then
+            [[ "$FAILED_RUN_ID" =~ ^[0-9]+$ ]]
+            gh release download private-ci-diagnostics --repo shietgrupe-cpu13/RA2AndroidPort-private \
+              --pattern "rewrite-host-${FAILED_RUN_ID}.log.enc" --dir "$RUNNER_TEMP"
+          fi
+          if [[ -n "$BATCH_RUN_ID" ]]; then
+            [[ "$BATCH_RUN_ID" =~ ^[0-9]+$ ]]
+            gh release download private-ci-diagnostics --repo shietgrupe-cpu13/RA2AndroidPort-private \
+              --pattern "rewrite-batch-analysis-${BATCH_RUN_ID}.enc" --dir "$RUNNER_TEMP"
+          fi
           ROOT="$RUNNER_TEMP" python3 - <<'PY'
           import os
           import re
@@ -284,21 +298,36 @@ jobs:
           from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
           root = Path(os.environ["ROOT"])
-          run_id = os.environ["FAILED_RUN_ID"]
-          blob = (root / f"rewrite-host-{run_id}.log.enc").read_bytes()
           key = bytes.fromhex(os.environ["RA2_CACHE_KEY"])
-          raw = AESGCM(key).decrypt(blob[:12], blob[12:], b"rewrite-diagnostic-v1")
-          lines = raw.decode("utf-8", errors="replace").splitlines()
-          low = "\n".join(lines).lower()
-          categories = []
-          if re.search(r"(^|\n)[^\n]*:\d+:\d+:\s*(fatal )?error:", low): categories.append("compiler diagnostics")
-          if "failed:" in low or "test case" in low and "failed" in low: categories.append("regression failure")
-          if "undefined reference" in low or "multiple definition" in low: categories.append("link failure")
-          if "cmake error" in low or "ninja: error" in low: categories.append("build configuration/tool failure")
-          if not categories: categories.append("unclassified host-gate failure")
-          print("Redacted private host failure category: " + ", ".join(categories) + ".")
+          host_id = os.environ["FAILED_RUN_ID"]
+          if host_id:
+              blob = (root / f"rewrite-host-{host_id}.log.enc").read_bytes()
+              raw = AESGCM(key).decrypt(blob[:12], blob[12:], b"rewrite-diagnostic-v1")
+              low = raw.decode("utf-8", errors="replace").lower()
+              categories = []
+              if re.search(r"(^|\n)[^\n]*:\d+:\d+:\s*(fatal )?error:", low): categories.append("compiler diagnostics")
+              if "failed:" in low or ("test case" in low and "failed" in low): categories.append("regression failure")
+              if "undefined reference" in low or "multiple definition" in low: categories.append("link failure")
+              if "cmake error" in low or "ninja: error" in low: categories.append("build configuration/tool failure")
+              if not categories: categories.append("unclassified host-gate failure")
+              print("Redacted private host failure category: " + ", ".join(categories) + ".")
+          batch_id = os.environ["BATCH_RUN_ID"]
+          if batch_id:
+              blob = (root / f"rewrite-batch-analysis-{batch_id}.enc").read_bytes()
+              payload = AESGCM(key).decrypt(blob[:12], blob[12:], b"ra2-batch-analysis-v1")
+              cursor = 0
+              files = {}
+              while cursor < len(payload):
+                  name_size = int.from_bytes(payload[cursor:cursor+2], "big"); cursor += 2
+                  name = payload[cursor:cursor+name_size].decode("ascii"); cursor += name_size
+                  size = int.from_bytes(payload[cursor:cursor+8], "big"); cursor += 8
+                  files[name] = payload[cursor:cursor+size]; cursor += size
+              log = files.get("rewrite-batch-analysis.log", b"").decode("utf-8", errors="replace")
+              exceptions = re.findall(r"^([A-Za-z_][A-Za-z_0-9]*(?:Error|Exception))(?::|$)", log, re.M)
+              category = exceptions[-1] if exceptions else "analyzer setup or invariant failure"
+              print("Redacted private batch-analysis failure class: " + category + ".")
           PY
-          echo "A redacted failure category was derived from encrypted host diagnostics; no private source text or symbols were emitted." >> "$GITHUB_STEP_SUMMARY"
+          echo "Redacted failure classes were derived from encrypted diagnostics; no private source text or symbols were emitted." >> "$GITHUB_STEP_SUMMARY"
 
   import-gzf:
     if: github.repository == 'shietgrupe-cpu13/RA2AndroidPort' && github.ref == 'refs/heads/ci/vanilla-fidelity-android' && github.event_name == 'workflow_dispatch' && inputs.import_gzf
