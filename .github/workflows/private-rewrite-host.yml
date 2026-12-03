@@ -413,6 +413,8 @@ jobs:
               print("Redacted private batch-analysis failure class: " + category + ".")
               assertion_lines = sorted(set(re.findall(r'File "[^"\n]*check_rewrite_batch_analysis\.py", line (\d+)', log)))
               if assertion_lines: print("Redacted analyzer invariant line numbers: " + ", ".join(assertion_lines) + ".")
+              conversion_lines = sorted(set(re.findall(r'File "[^"\n]*check_rewrite_batch_conversion\.py", line (\d+)', log)))
+              if conversion_lines: print("Redacted conversion invariant line numbers: " + ", ".join(conversion_lines) + ".")
           PY
           echo "Redacted failure classes were derived from encrypted diagnostics; no private source text or symbols were emitted." >> "$GITHUB_STEP_SUMMARY"
 
