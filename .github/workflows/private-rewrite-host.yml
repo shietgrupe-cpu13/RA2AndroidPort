@@ -171,6 +171,7 @@ jobs:
               f"linked-yr_core={conversion['functions_linked_into_yr_core']}, "
               f"runtime-integrated={conversion['functions_runtime_integrated']}, "
               f"rejected={conversion['functions_rejected']}, "
+              f"generated-adapters={conversion['generated_adapter_count']}, "
               f"manual-review={conversion['functions_manual_review']}, "
               "components compiled="
               f"{sum(item.get('syntax_check') == 'passed' for item in conversion['components'])}, "
