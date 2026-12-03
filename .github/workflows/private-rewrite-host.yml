@@ -1,0 +1,115 @@
+name: Private rewrite host gate
+on:
+  push:
+    branches: [ci/vanilla-fidelity-android]
+    paths:
+      - .github/workflows/private-rewrite-host.yml
+      - .github/workflows/private-rewrite-arm64.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: private-rewrite-host
+  cancel-in-progress: false
+jobs:
+  host:
+    if: github.repository == 'shietgrupe-cpu13/RA2AndroidPort' && github.ref == 'refs/heads/ci/vanilla-fidelity-android'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Install host tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build ccache python3-cryptography
+      - name: Identify compiler
+        id: toolchain
+        shell: bash
+        run: echo "fingerprint=ubuntu24-gcc$(g++ -dumpfullversion)-ccache$(ccache --version | head -n1 | tr -cd '0-9.')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@1bd1e32a3bdc45362d1e726936510720a7c30a57
+        with:
+          path: ${{ runner.temp }}/rewrite-ccache.enc
+          key: rewrite-host-ccache-v1-${{ steps.toolchain.outputs.fingerprint }}-${{ secrets.RA2_REWRITE_SHA }}
+          restore-keys: rewrite-host-ccache-v1-${{ steps.toolchain.outputs.fingerprint }}-
+      - name: Run private host regressions
+        id: validation
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RA2_PRIVATE_TOKEN }}
+          SOURCE_SHA: ${{ secrets.RA2_REWRITE_SHA }}
+          RA2_CACHE_KEY: ${{ secrets.RA2_CACHE_KEY }}
+        run: |
+          set -Eeuo pipefail
+          log="$RUNNER_TEMP/rewrite-host.log"
+          exec 3>&1 4>&2
+          exec >"$log" 2>&1
+          stage="runner setup"
+          save_cache() {
+            if [[ -d "${CCACHE_DIR:-}" && ${#RA2_CACHE_KEY} -eq 64 ]]; then
+              ccache -z || true
+              tar -czf "$RUNNER_TEMP/rewrite-ccache.tar.gz" -C "$CCACHE_DIR" .
+              ROOT="$RUNNER_TEMP" python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          root=Path(os.environ['ROOT']); key=bytes.fromhex(os.environ['RA2_CACHE_KEY']); nonce=os.urandom(12)
+          data=(root/'rewrite-ccache.tar.gz').read_bytes()
+          (root/'rewrite-ccache.enc').write_bytes(nonce+AESGCM(key).encrypt(nonce,data,b'rewrite-host-cache-v1'))
+          PY
+              echo "cache-ready=true" >> "$GITHUB_OUTPUT"
+            fi
+          }
+          fail() {
+            code=$?; trap - ERR; save_cache || true
+            if [[ -s "$log" && ${#RA2_CACHE_KEY} -eq 64 ]]; then
+              ROOT="$RUNNER_TEMP" RUN_ID="$GITHUB_RUN_ID" python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          root=Path(os.environ['ROOT']); key=bytes.fromhex(os.environ['RA2_CACHE_KEY']); nonce=os.urandom(12)
+          data=(root/'rewrite-host.log').read_bytes()
+          (root/f"rewrite-host-{os.environ['RUN_ID']}.log.enc").write_bytes(nonce+AESGCM(key).encrypt(nonce,data,b'rewrite-diagnostic-v1'))
+          PY
+              gh release upload private-ci-diagnostics "$RUNNER_TEMP/rewrite-host-$GITHUB_RUN_ID.log.enc" --repo shietgrupe-cpu13/RA2AndroidPort-private >/dev/null 2>&1 || true
+            fi
+            printf '::error::Private rewrite host gate failed during %s; details are withheld.\n' "$stage" >&3
+            echo "Private rewrite host gate failed during: $stage. Diagnostics are withheld." >> "$GITHUB_STEP_SUMMARY"
+            exit "$code"
+          }
+          trap fail ERR
+          [[ -n "$GH_TOKEN" && "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ && ${#RA2_CACHE_KEY} -eq 64 ]]
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          stage="private source fetch"
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" clone --quiet --no-checkout https://github.com/shietgrupe-cpu13/RA2AndroidPort-private.git "$RUNNER_TEMP/source"
+          unset auth
+          cd "$RUNNER_TEMP/source"
+          git checkout --quiet "$SOURCE_SHA"
+          [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          export CCACHE_DIR="$RUNNER_TEMP/rewrite-ccache" CCACHE_COMPILERCHECK=content CCACHE_COMPRESS=1 CCACHE_BASEDIR="$RUNNER_TEMP"
+          mkdir -p "$CCACHE_DIR"
+          if [[ -s "$RUNNER_TEMP/rewrite-ccache.enc" ]]; then
+            stage="private cache decryption"
+            ROOT="$RUNNER_TEMP" python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          root=Path(os.environ['ROOT']); blob=(root/'rewrite-ccache.enc').read_bytes(); key=bytes.fromhex(os.environ['RA2_CACHE_KEY'])
+          plain=AESGCM(key).decrypt(blob[:12],blob[12:],b'rewrite-host-cache-v1')
+          (root/'rewrite-ccache.tar.gz').write_bytes(plain)
+          PY
+            tar -xzf "$RUNNER_TEMP/rewrite-ccache.tar.gz" -C "$CCACHE_DIR"
+          fi
+          ccache --max-size=1G
+          stage="native configuration"
+          cmake -S . -B "$RUNNER_TEMP/build" -G Ninja -DRA2_BUILD_ENGINE=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          stage="native build"
+          cmake --build "$RUNNER_TEMP/build" --target yr_core_tests ra2assets_tests --parallel 4
+          stage="LCW focused regression"
+          "$RUNNER_TEMP/build/yr_core_tests" --test-case='YR core LCW*'
+          stage="full registered host suite"
+          ctest --test-dir "$RUNNER_TEMP/build" --output-on-failure
+          stage="private cache encryption"
+          save_cache
+          echo "Pinned private rewrite source passed host compilation, focused LCW regression, and registered CTest. Source and detailed output remain private." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/cache/save@1bd1e32a3bdc45362d1e726936510720a7c30a57
+        if: always() && steps.validation.outputs.cache-ready == 'true'
+        with:
+          path: ${{ runner.temp }}/rewrite-ccache.enc
+          key: rewrite-host-ccache-v1-${{ steps.toolchain.outputs.fingerprint }}-${{ secrets.RA2_REWRITE_SHA }}
