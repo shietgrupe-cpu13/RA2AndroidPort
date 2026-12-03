@@ -129,6 +129,7 @@ jobs:
           python3 - "$RUNNER_TEMP/rewrite-batch-report.json" \
             "$RUNNER_TEMP/rewrite-batch-converted/conversion-manifest.json" <<'PY' >&3
           import json
+          from collections import Counter
           import sys
           from pathlib import Path
 
@@ -147,12 +148,23 @@ jobs:
               f"low-confidence names={sum(item['mapping_confidence'] != 'HIGH_ADDRESS_MARKER' for item in members)}."
           )
           print(
-              "Private batch conversion passed: "
+              "Private batch conversion counts: "
               f"normalized={conversion['functions_normalized']}, "
               f"integrated={conversion['functions_integrated']}, "
               f"manual-review={conversion['functions_manual_review']}, "
-              "HouseType owner regressions passed."
+              "components compiled="
+              f"{sum(item.get('syntax_check') == 'passed' for item in conversion['components'])}, "
+              "components flagged for review="
+              f"{sum(item.get('syntax_check') == 'failed_manual_review' for item in conversion['components'])}."
           )
+          classes = Counter(item.get("syntax_error_class", "") for item in conversion["components"]
+                            if item.get("syntax_check") == "failed_manual_review")
+          if classes:
+              print("Redacted compile review classes: " + ", ".join(
+                  f"{name}={count}" for name, count in sorted(classes.items())))
+          if conversion["functions_normalized"] and not conversion["functions_integrated"]:
+              raise SystemExit("no converted functions compiled into the candidate target")
+          print("Existing HouseType owner regression suite passed.")
           PY
       - name: Encrypt detailed private analysis output
         if: always()
