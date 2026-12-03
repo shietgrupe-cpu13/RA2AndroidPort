@@ -146,9 +146,12 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           stage="ARM64 static library build"
           cmake --build "$RUNNER_TEMP/build-arm64" --parallel 4
-          stage="ARM64 artifact inspection"
-          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$RUNNER_TEMP/build-arm64/libyr_core.a" | grep -q 'AArch64'
-          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -A "$RUNNER_TEMP/build-arm64/libyr_core.a" | grep -q 'lcw_decompress'
+          stage="ARM64 archive architecture inspection"
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$RUNNER_TEMP/build-arm64/libyr_core.a" > "$RUNNER_TEMP/yr-core-elf-headers.txt"
+          grep -Fq 'AArch64' "$RUNNER_TEMP/yr-core-elf-headers.txt"
+          stage="ARM64 core symbol inspection"
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -A "$RUNNER_TEMP/build-arm64/libyr_core.a" > "$RUNNER_TEMP/yr-core-symbols.txt"
+          grep -Fq 'lcw_decompress' "$RUNNER_TEMP/yr-core-symbols.txt"
           stage="full private Android ARM64 build and launcher tests"
           export GRADLE_USER_HOME="$RUNNER_TEMP/gradle-private"
           mkdir -p "$GRADLE_USER_HOME"
