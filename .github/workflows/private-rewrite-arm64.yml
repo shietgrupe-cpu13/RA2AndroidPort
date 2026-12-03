@@ -15,8 +15,16 @@ jobs:
   android-arm64:
     if: github.repository == 'shietgrupe-cpu13/RA2AndroidPort' && github.ref == 'refs/heads/ci/vanilla-fidelity-android'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
       - name: Install pinned Android NDK
         shell: bash
         run: |
@@ -26,7 +34,9 @@ jobs:
           set +o pipefail
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
           set -o pipefail
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-35" "ndk;27.2.12479018" "cmake;3.22.1" \
+            "build-tools;35.0.0" >/dev/null
       - uses: actions/cache/restore@1bd1e32a3bdc45362d1e726936510720a7c30a57
         with:
           path: ${{ runner.temp }}/rewrite-arm64-ccache.enc
@@ -86,6 +96,7 @@ jobs:
           stage="pinned source verification"
           [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]
           export CCACHE_DIR="$RUNNER_TEMP/rewrite-arm64-ccache" CCACHE_COMPILERCHECK=content CCACHE_COMPRESS=1 CCACHE_BASEDIR="$RUNNER_TEMP"
+          export CMAKE_C_COMPILER_LAUNCHER=ccache CMAKE_CXX_COMPILER_LAUNCHER=ccache
           mkdir -p "$CCACHE_DIR"
           if [[ -s "$RUNNER_TEMP/rewrite-arm64-ccache.enc" ]]; then
             stage="private cache decryption"
@@ -113,9 +124,22 @@ jobs:
           stage="ARM64 artifact inspection"
           "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h "$RUNNER_TEMP/build-arm64/libyr_core.a" | grep -q 'AArch64'
           "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -A "$RUNNER_TEMP/build-arm64/libyr_core.a" | grep -q 'lcw_decompress'
+          stage="full private Android ARM64 build and launcher tests"
+          export GRADLE_USER_HOME="$RUNNER_TEMP/gradle-private"
+          cd "$RUNNER_TEMP/source/android"
+          gradle :app:testDebugUnitTest :app:assembleDebug \
+            -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=307 \
+            --stacktrace --no-daemon --no-build-cache
+          stage="ephemeral APK identity and signature validation"
+          apk="$RUNNER_TEMP/source/android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          [[ "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$apk")" == "org.ra2.engine" ]]
+          [[ "$("$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest version-code "$apk")" == "900307" ]]
+          unzip -l "$apk" | grep -q 'lib/arm64-v8a/libmain.so'
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk" >/dev/null
           stage="private cache encryption"
           save_cache
-          echo "Pinned private rewrite source compiled as an Android arm64-v8a static library with NDK 27.2.12479018. No APK was produced or published." >> "$GITHUB_STEP_SUMMARY"
+          echo "Pinned private rewrite source passed NDK core and full ARM64 app compilation, launcher tests, package/version checks, and APK signature verification. The candidate APK remained on the ephemeral private runner and was not uploaded or published." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/cache/save@1bd1e32a3bdc45362d1e726936510720a7c30a57
         if: always() && steps.validation.outputs.cache-ready == 'true'
         with:

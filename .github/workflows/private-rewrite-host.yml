@@ -103,11 +103,21 @@ jobs:
           cmake --build "$RUNNER_TEMP/build" --target yr_core_tests ra2assets_tests --parallel 4
           stage="LCW focused regression"
           "$RUNNER_TEMP/build/yr_core_tests" --test-case='YR core LCW*'
+          stage="damage kernel focused regression"
+          "$RUNNER_TEMP/build/yr_core_tests" --test-case='YR core damage*'
+          stage="integer rules reader focused regression"
+          "$RUNNER_TEMP/build/ra2assets_tests" --test-case='rules: section integer*'
+          stage="MaxDamage save migration focused regression"
+          "$RUNNER_TEMP/build/ra2assets_tests" --test-case='saveload: CombatDamage MaxDamage*'
+          stage="DamageArea MaxDamage integration regression"
+          "$RUNNER_TEMP/build/ra2assets_tests" --test-case='w5 damage_area reads MaxDamage*'
+          stage="recovered damage path focused regression"
+          "$RUNNER_TEMP/build/ra2assets_tests" --test-case='w5 modify_damage*'
           stage="full registered host suite"
           ctest --test-dir "$RUNNER_TEMP/build" --output-on-failure
           stage="private cache encryption"
           save_cache
-          echo "Pinned private rewrite source passed host compilation, focused LCW regression, and registered CTest. Source and detailed output remain private." >> "$GITHUB_STEP_SUMMARY"
+          echo "Pinned private rewrite source passed focused LCW, damage, rules, save-migration, and full registered host tests. Source and detailed output remain private." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/cache/save@1bd1e32a3bdc45362d1e726936510720a7c30a57
         if: always() && steps.validation.outputs.cache-ready == 'true'
         with:
