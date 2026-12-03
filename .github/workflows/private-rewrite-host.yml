@@ -305,8 +305,22 @@ jobs:
               raw = AESGCM(key).decrypt(blob[:12], blob[12:], b"rewrite-diagnostic-v1")
               low = raw.decode("utf-8", errors="replace").lower()
               categories = []
-              if re.search(r"(^|\n)[^\n]*:\d+:\d+:\s*(fatal )?error:", low): categories.append("compiler diagnostics")
-              if "failed:" in low or ("test case" in low and "failed" in low): categories.append("regression failure")
+              has_compiler_error = bool(re.search(r"(^|\n)[^\n]*:\d+:\d+:\s*(fatal )?error:", low))
+              if has_compiler_error:
+                  categories.append("compiler error")
+                  if "undeclared identifier" in low or "was not declared" in low or "unknown type name" in low:
+                      categories.append("missing declaration/type")
+                  if "no member named" in low or "has no member named" in low:
+                      categories.append("member/API mismatch")
+                  if "no matching function" in low or "no viable" in low:
+                      categories.append("overload/type mismatch")
+                  if "cannot convert" in low or "invalid conversion" in low:
+                      categories.append("conversion mismatch")
+                  if "expected ';'" in low or "expected identifier" in low or "expected expression" in low:
+                      categories.append("syntax/parser error")
+                  if len(categories) == 1:
+                      categories.append("other compile diagnostic")
+              if "test case" in low and "failed" in low or "assertion failed" in low: categories.append("regression failure")
               if "undefined reference" in low or "multiple definition" in low: categories.append("link failure")
               if "cmake error" in low or "ninja: error" in low: categories.append("build configuration/tool failure")
               if not categories: categories.append("unclassified host-gate failure")

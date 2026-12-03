@@ -231,6 +231,7 @@ jobs:
             --dir "$RUNNER_TEMP"
           ROOT="$RUNNER_TEMP" python3 - <<'PY'
           import os
+          import re
           from pathlib import Path
           from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -243,11 +244,24 @@ jobs:
           lines = raw.decode("utf-8", errors="replace").splitlines()
           low = "\n".join(lines).lower()
           categories = []
-          if re.search(r"(^|\n)[^\n]*:\d+:\d+:\s*(fatal )?error:", low):
-              categories.append("compiler diagnostics")
+          has_compiler_error = bool(re.search(r"(^|\n)[^\n]*:\d+:\d+:\s*(fatal )?error:", low))
+          if has_compiler_error:
+              categories.append("compiler error")
+              if "undeclared identifier" in low or "was not declared" in low or "unknown type name" in low:
+                  categories.append("missing declaration/type")
+              if "no member named" in low or "has no member named" in low:
+                  categories.append("member/API mismatch")
+              if "no matching function" in low or "no viable" in low:
+                  categories.append("overload/type mismatch")
+              if "cannot convert" in low or "invalid conversion" in low:
+                  categories.append("conversion mismatch")
+              if "expected ';'" in low or "expected identifier" in low or "expected expression" in low:
+                  categories.append("syntax/parser error")
+              if len(categories) == 1:
+                  categories.append("other compile diagnostic")
           if "undefined reference" in low or "multiple definition" in low:
               categories.append("link failure")
-          if "failed:" in low or "test case" in low and "failed" in low:
+          if "test case" in low and "failed" in low or "assertion failed" in low:
               categories.append("regression failure")
           if "could not resolve" in low or "429 too many requests" in low:
               categories.append("dependency resolution/rate limit")
