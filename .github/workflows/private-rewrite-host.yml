@@ -45,7 +45,7 @@ jobs:
       - uses: actions/cache/restore@1bd1e32a3bdc45362d1e726936510720a7c30a57
         with:
           path: ${{ runner.temp }}/rewrite-batch-ast-cache.json.enc
-          key: rewrite-batch-ast-v2-encrypted-f5daab639cdafe57e283a0a2dab2d7df9be8cf0b-ts0.25.2-cpp0.23.4
+          key: rewrite-batch-ast-v3-encrypted-f5daab639cdafe57e283a0a2dab2d7df9be8cf0b-ts0.25.2-cpp0.23.4
       - name: Analyze pinned dependency batches privately
         shell: bash
         env:
@@ -128,14 +128,16 @@ jobs:
                   entry["integration_status"] = "LINKED_INTO_YR_CORE"
           manifest["functions_compiled"] = len(names)
           manifest["functions_linked_into_yr_core"] = len(names)
-          manifest["functions_integrated"] = len(names)
+          # Archive presence does not mean Android runtime ownership or call-site
+          # integration. Keep these counts separate so the report cannot overclaim.
+          manifest["functions_integrated"] = 0
           manifest["functions_runtime_integrated"] = 0
           manifest["functions_rejected"] = max(0, manifest["functions_selected"] - len(names))
           manifest["converted_function_behavior_tests"] = 0
           manifest["runtime_ownership"] = "NOT_INTEGRATED_INTO_ANDROID_APP"
           Path(sys.argv[1]).write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n",
                                       encoding="utf-8")
-          print(f"Converted definitions linked into the candidate yr_core archive: {len(names)}.")
+          print(f"Converted definitions linked into candidate yr_core: {len(names)}; Android runtime integrations: 0.")
           if not names:
               raise SystemExit("no converted definitions linked into the candidate yr_core archive")
           PY
@@ -239,7 +241,7 @@ jobs:
         if: success()
         with:
           path: ${{ runner.temp }}/rewrite-batch-ast-cache.json.enc
-          key: rewrite-batch-ast-v2-encrypted-f5daab639cdafe57e283a0a2dab2d7df9be8cf0b-ts0.25.2-cpp0.23.4
+          key: rewrite-batch-ast-v3-encrypted-f5daab639cdafe57e283a0a2dab2d7df9be8cf0b-ts0.25.2-cpp0.23.4
       - name: Report redacted batch analysis status
         if: success()
         run: echo "Dependency-aware source analysis passed; its detailed private report is encrypted in the private diagnostics release." >> "$GITHUB_STEP_SUMMARY"
