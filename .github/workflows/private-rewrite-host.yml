@@ -110,6 +110,11 @@ jobs:
           stage="recovered MIX archive focused regression"
           "$RUNNER_TEMP/build/ra2assets_tests" --test-case='*mix*'
           "$RUNNER_TEMP/build/yr_core_tests" --test-case='YR core MIX*'
+          stage="core INI document regression"
+          "$RUNNER_TEMP/build/yr_core_tests" --test-case='YR core INI document*'
+          stage="native INI parser semantics regression"
+          "$RUNNER_TEMP/build/yr_core_tests" --test-case='YR core INI reader matches native*'
+          "$RUNNER_TEMP/build/ra2assets_tests" --test-case='ini:*'
           stage="LCW focused regression"
           "$RUNNER_TEMP/build/yr_core_tests" --test-case='YR core LCW*'
           stage="damage kernel focused regression"
@@ -126,7 +131,7 @@ jobs:
           ctest --test-dir "$RUNNER_TEMP/build" --output-on-failure
           stage="private cache encryption"
           save_cache
-          echo "Pinned private rewrite source passed focused LCW, damage, rules, save-migration, and full registered host tests. Source and detailed output remain private." >> "$GITHUB_STEP_SUMMARY"
+          echo "Pinned private rewrite source passed focused MIX, INI, LCW, damage, rules, save-migration, and full registered host tests. Source and detailed output remain private." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/cache/save@1bd1e32a3bdc45362d1e726936510720a7c30a57
         if: always() && steps.validation.outputs.cache-ready == 'true'
         with:
