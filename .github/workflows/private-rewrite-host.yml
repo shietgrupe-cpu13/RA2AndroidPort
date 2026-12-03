@@ -76,11 +76,11 @@ jobs:
           trap fail ERR
           [[ -n "$GH_TOKEN" && "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ && ${#RA2_CACHE_KEY} -eq 64 ]]
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          stage="private source fetch"
-          git -c "http.extraheader=AUTHORIZATION: basic $auth" clone --quiet --no-checkout https://github.com/shietgrupe-cpu13/RA2AndroidPort-private.git "$RUNNER_TEMP/source"
+          stage="private branch checkout"
+          git -c "http.extraheader=AUTHORIZATION: basic $auth" clone --quiet --depth 1 --branch rewrite/yr-native-engine https://github.com/shietgrupe-cpu13/RA2AndroidPort-private.git "$RUNNER_TEMP/source"
           unset auth
           cd "$RUNNER_TEMP/source"
-          git checkout --quiet "$SOURCE_SHA"
+          stage="pinned source verification"
           [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]
           export CCACHE_DIR="$RUNNER_TEMP/rewrite-ccache" CCACHE_COMPILERCHECK=content CCACHE_COMPRESS=1 CCACHE_BASEDIR="$RUNNER_TEMP"
           mkdir -p "$CCACHE_DIR"
