@@ -73,7 +73,7 @@ jobs:
           mkdir -p "$CCACHE_DIR"
           stage="gradle unit tests and ARM64 assembleRelease"
           cd "$RUNNER_TEMP/private-source/android"
-          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleRelease -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=309 -Pra2.allowDebugSigning=true --stacktrace --no-daemon --build-cache
+          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleRelease -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=310 -Pra2.allowDebugSigning=true --stacktrace --no-daemon --build-cache
           stage="verify release APK"
           apk="$RUNNER_TEMP/private-source/android/app/build/outputs/apk/release/app-release.apk"
           test -s "$apk"
@@ -82,28 +82,25 @@ jobs:
           apk_sha="$(sha256sum "$apk" | awk '{print $1}')"
           apk_size="$(wc -c < "$apk" | tr -d ' ')"
           stage="prepare release assets"
-          tag="v0.9.0-build309"
-          asset_name="RA2AndroidPort-Build309-900309-release-arm64-v8a.apk"
+          tag="v0.9.0-build310"
+          asset_name="RA2AndroidPort-Build310-900310-release-arm64-v8a.apk"
           asset="$RUNNER_TEMP/$asset_name"
           sums="$RUNNER_TEMP/SHA256SUMS.txt"
           cp "$apk" "$asset"
           printf "%s  %s\n" "$apk_sha" "$asset_name" > "$sums"
           cat <<'NOTES' > "$RUNNER_TEMP/release-notes.md"
-          ## Build 309 — Vanilla Feel Wave 2
+          ## Build 310 — Capture Sync Fix, Startup FPS Fix & Vanilla Feel Wave 2
 
-          Strictly presentation-only upgrades (simulation RNG, save format v94, and lockstep CRC unchanged):
-
-          - **`MoveFlash=RING` order feedback:** Spawns the rules-configured move ring (`[General] MoveFlash`, defaulting to `RING`) on Move, AttackMove, Patrol, Harvest, force-attack ground, and factory Rally orders — including instant local confirmation in LAN.
-          - **Target confirmation flash:** Issuing Attack, Capture, Enter, Repair, or Sabotage orders briefly flashes the target unit or building for crisp vanilla responsiveness.
-          - **Crisp white drag-selection box:** Replaced the solid green rectangle with a translucent white wash and bright white 1-px border matching classic RA2/YR.
-          - **Bold 2-px pulsing radar event pings:** Radar alert squares now render with a double-thick stroke and amber-to-white alert pulse so alerts stay readable on mobile screens.
+          - **Fixed Engineer cross-faction ConYard/MCV capture LAN desync:** `bld_allowed_for(h)`, `rp_captured_rules_allow()`, `producer_signature`, and cross-faction roster expansion previously diverged between the capturing peer and remote peers, triggering `econ_rules_digest_` mismatch (`DESYNC_F3325`) right after capture. Expansion is now synchronous and identical for all human houses.
+          - **Fixed ~10s startup FPS/CPU drop:** Removed the eager match-start cross-faction roster prewarm (`rp_begin_cross_roster_prewarm()`) so it loads only on demand when a foreign factory is actually captured, and cached animated water phase textures directly on `TerrainSlot` (`wtex[15]`). Game speed settings were **not** changed.
+          - **Vanilla Feel Wave 2 (from Build 309):** `MoveFlash=RING` order confirmation rings, Attack/Capture/Enter/Repair/Sabotage target flashes, crisp translucent white drag-selection box, and bold 2-px pulsing radar event pings.
 
           Includes all Build 308 fixes (LAN `y >= 128` cell bridge fix, LAN Ore Growth `1x`–`5x` sync, Android mod scan ANR fix) and Builds 306–307 upgrades.
 
           ### Validation
 
           - Android unit tests (`:app:testDebugUnitTest`) and ARM64 release build (`:app:assembleRelease`, R8 minified, stripped `libmain.so`) passed.
-          - Package: `org.ra2.engine`, versionCode `900309`.
+          - Package: `org.ra2.engine`, versionCode `900310`.
           - Source commit: `__SHA__`
           - APK: `__ASSET__` (__SIZE__ bytes)
           - APK SHA-256: `__APK_SHA__`
@@ -113,9 +110,9 @@ jobs:
           stage="publish official GitHub release"
           if gh release view "$tag" --repo shietgrupe-cpu13/RA2AndroidPort-private >/dev/null 2>&1; then
             gh release upload "$tag" "$asset" "$sums" --clobber --repo shietgrupe-cpu13/RA2AndroidPort-private
-            gh release edit "$tag" --title "RA2YRPORT Build 309" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease=false --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release edit "$tag" --title "RA2YRPORT Build 310" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease=false --repo shietgrupe-cpu13/RA2AndroidPort-private
           else
-            gh release create "$tag" "$asset" "$sums" --target "$sha" --title "RA2YRPORT Build 309" --notes-file "$RUNNER_TEMP/release-notes.md" --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release create "$tag" "$asset" "$sums" --target "$sha" --title "RA2YRPORT Build 310" --notes-file "$RUNNER_TEMP/release-notes.md" --repo shietgrupe-cpu13/RA2AndroidPort-private
           fi
-          echo "Official Android ARM64 release APK (v0.9.0-build309) built and published to shietgrupe-cpu13/RA2AndroidPort-private." >> "$GITHUB_STEP_SUMMARY"
+          echo "Official Android ARM64 release APK (v0.9.0-build310) built and published to shietgrupe-cpu13/RA2AndroidPort-private." >> "$GITHUB_STEP_SUMMARY"
           echo "Done during $stage" >&3
