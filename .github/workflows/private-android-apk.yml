@@ -73,7 +73,7 @@ jobs:
           mkdir -p "$CCACHE_DIR"
           stage="gradle unit tests and ARM64 assembleRelease"
           cd "$RUNNER_TEMP/private-source/android"
-          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleRelease -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=312 -Pra2.allowDebugSigning=true --stacktrace --no-daemon --build-cache
+          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleRelease -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=313 -Pra2.allowDebugSigning=true --stacktrace --no-daemon --build-cache
           stage="verify release APK"
           apk="$RUNNER_TEMP/private-source/android/app/build/outputs/apk/release/app-release.apk"
           test -s "$apk"
@@ -82,27 +82,28 @@ jobs:
           apk_sha="$(sha256sum "$apk" | awk '{print $1}')"
           apk_size="$(wc -c < "$apk" | tr -d ' ')"
           stage="prepare release assets"
-          tag="v0.9.0-build312"
-          asset_name="RA2AndroidPort-Build312-900312-release-arm64-v8a.apk"
+          tag="v0.9.0-build313"
+          asset_name="RA2AndroidPort-Build313-900313-release-arm64-v8a.apk"
           asset="$RUNNER_TEMP/$asset_name"
           sums="$RUNNER_TEMP/SHA256SUMS.txt"
           cp "$apk" "$asset"
           printf "%s  %s\n" "$apk_sha" "$asset_name" > "$sums"
           cat <<'NOTES' > "$RUNNER_TEMP/release-notes.md"
-          ## Build 312 — Vanilla Feel Wave 3 (Final Polish)
+          ## Build 313 — Faction 1/3: Allied (Tech Level 1–10)
 
-          Strictly presentation-only upgrades closing the remaining audited gaps (simulation RNG, save format v94, and lockstep CRC unchanged):
+          Dedicated **Allied faction** vanilla-feel pass (strictly presentation-only; simulation RNG, save format v94, and lockstep CRC unchanged):
 
-          - **`PipScale=MindControl` pips:** Mind-controlling units (Yuri / Yuri Prime / Mastermind) now render vanilla capacity pips under the HP bar (blue for active controlled units, red for overload slots beyond normal capacity, empty dark for free slots).
-          - **Improved `PipScale=Tiberium` rounding:** Harvester pip rows now round cleanly and keep at least 1 pip lit for any non-zero load (matching retail cargo feedback).
-          - **Proportional building destruction screen shake:** Large structures (`fw * fh >= 4`) trigger a decaying camera shake scaled to footprint area when destroyed (world camera only; HUD remains steady).
+          - **Chrono Legionnaire (`CLEG`) temporal freeze:** Frozen targets now render translucent with a pulsing icy cyan-blue shimmer and periodic `CHRONOSK` sparkle bursts.
+          - **Robot Tank (`ROBO`) powered-down state:** Unpowered Robot Tanks visibly dim when the Robot Control Center (`GAROBO`) is offline or lost.
+          - **Mirage Tank (`MGTK`) & Spy owner-visible shimmer:** Owned/allied disguised units render with subtle translucency so you can easily distinguish them from real trees or enemies.
+          - **Powered-down defenses:** Offline powered structures (Prism Towers, Gap Generators, Tesla Coils, SAM Sites, Psychic Towers) visibly dim during low power.
 
-          Includes all Build 311 (all-miners feel), Build 310 (Engineer cross-faction capture sync + startup FPS fix), Build 309 (Wave 2: `MoveFlash=RING`, target flashes, white selection box, bold radar pings), Build 308 (LAN `y >= 128`, Ore Growth, mod ANR fix), Build 307 (Vanilla Feel Sprint), and Build 306 fixes.
+          Includes all Build 312 (`PipScale=MindControl` pips, rounded `PipScale=Tiberium`, building destruction screen shake) and Builds 306–311 fixes & upgrades.
 
           ### Validation
 
           - Android unit tests (`:app:testDebugUnitTest`) and ARM64 release build (`:app:assembleRelease`, R8 minified, stripped `libmain.so`) passed.
-          - Package: `org.ra2.engine`, versionCode `900312`.
+          - Package: `org.ra2.engine`, versionCode `900313`.
           - Source commit: `__SHA__`
           - APK: `__ASSET__` (__SIZE__ bytes)
           - APK SHA-256: `__APK_SHA__`
@@ -112,9 +113,9 @@ jobs:
           stage="publish official GitHub release"
           if gh release view "$tag" --repo shietgrupe-cpu13/RA2AndroidPort-private >/dev/null 2>&1; then
             gh release upload "$tag" "$asset" "$sums" --clobber --repo shietgrupe-cpu13/RA2AndroidPort-private
-            gh release edit "$tag" --title "RA2YRPORT Build 312" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease=false --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release edit "$tag" --title "RA2YRPORT Build 313" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease=false --repo shietgrupe-cpu13/RA2AndroidPort-private
           else
-            gh release create "$tag" "$asset" "$sums" --target "$sha" --title "RA2YRPORT Build 312" --notes-file "$RUNNER_TEMP/release-notes.md" --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release create "$tag" "$asset" "$sums" --target "$sha" --title "RA2YRPORT Build 313" --notes-file "$RUNNER_TEMP/release-notes.md" --repo shietgrupe-cpu13/RA2AndroidPort-private
           fi
-          echo "Official Android ARM64 release APK (v0.9.0-build312) built and published to shietgrupe-cpu13/RA2AndroidPort-private." >> "$GITHUB_STEP_SUMMARY"
+          echo "Official Android ARM64 release APK (v0.9.0-build313) built and published to shietgrupe-cpu13/RA2AndroidPort-private." >> "$GITHUB_STEP_SUMMARY"
           echo "Done during $stage" >&3
