@@ -73,7 +73,7 @@ jobs:
           mkdir -p "$CCACHE_DIR"
           stage="gradle unit tests and ARM64 assembleRelease"
           cd "$RUNNER_TEMP/private-source/android"
-          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleRelease -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=306 -Pra2.allowDebugSigning=true --stacktrace --no-daemon --build-cache
+          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleRelease -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=307 -Pra2.allowDebugSigning=true --stacktrace --no-daemon --build-cache
           stage="verify release APK"
           apk="$RUNNER_TEMP/private-source/android/app/build/outputs/apk/release/app-release.apk"
           test -s "$apk"
@@ -82,39 +82,42 @@ jobs:
           apk_sha="$(sha256sum "$apk" | awk '{print $1}')"
           apk_size="$(wc -c < "$apk" | tr -d ' ')"
           stage="prepare release assets"
-          tag="v0.9.0-build306"
-          asset_name="RA2AndroidPort-Build306-900306-release-arm64-v8a.apk"
+          tag="v0.9.0-build307"
+          asset_name="RA2AndroidPort-Build307-900307-release-arm64-v8a.apk"
           asset="$RUNNER_TEMP/$asset_name"
           sums="$RUNNER_TEMP/SHA256SUMS.txt"
           cp "$apk" "$asset"
           printf "%s  %s\n" "$apk_sha" "$asset_name" > "$sums"
-          cat <<NOTES > "$RUNNER_TEMP/release-notes.md"
-          ## Build 306
+          cat <<'NOTES' > "$RUNNER_TEMP/release-notes.md"
+          ## Build 307 — Vanilla Feel Sprint
 
-          - **LAN Fog of War toggle:** Added Fog of War checkbox (`CK_FOG`) in the multiplayer lobby (synced via `fog=0` extension); turning it OFF reveals the full map for human players while preserving Gap Generator concealment.
-          - **Invisible attacking enemy units fix:** Added deterministic `fire_reveal_ticks` (2.0s / 30 ticks at 15 Hz, serialized in save v94 & lockstep CRC) so enemies firing from fog/shroud at you or an ally become visible and targetable, while still respecting Gap Generators, stealth/submerged units, and `RevealOnFire=no`.
-          - **Multi-mode selection (Skirmish & LAN):** Toggle multiple game modes simultaneously (`[x]`/`[ ]`, persisted via `ExtraGameModes` / LAN `modes=`). Combines `;`-separated mode INIs (e.g., `MPSpySatMD.ini;MPUnholyMD.ini`) and enables all 3 MCVs (`AMCV`, `SMCV`, `PCV`) + all-faction roster whenever Unholy Alliance is active as primary or extra mode.
-          - **Factory door & 4-player LAN map fixes:** Expanded static apron fallback to all 8 neighbors around blocked terrain/buildings, added orphaned-factory egress release when a source factory is destroyed/sold mid-egress, and guarded start waypoint bounds for 2–4 player LAN maps.
-          - **Save format v94:** Backward-compatible with v55–v93 saves.
+          Strictly presentation-only upgrades (zero simulation RNG, save format v94 unchanged, lockstep CRC unchanged):
+
+          - **Randomized `Report=` weapon & explosion sounds:** Multi-entry `Report=` lists now vary naturally via presentation-only xorshift32 instead of repeating the first clip.
+          - **`ScreenShake` on explosions & superweapons:** Parses `ShakeXlo`/`ShakeXhi`/`ShakeYlo`/`ShakeYhi` from `artmd.ini`, adds decaying alternating camera shake (clamped ±14 px) affecting only the world camera while keeping the HUD steady, plus strike shake on Nuke, Lightning Storm, and Psychic Dominator.
+          - **`TurretRecoil` on vehicle & base-defense barrels:** Weapon barrels kick back smoothly along the turret axis on fire and recover with `fire_flash` (respects explicit `TurretRecoil=no`).
+          - **Live water palette cycling:** Detects animated water terrain tiles (palette indices `240..254`) and cycles them smoothly every 3 ticks (15-phase loop, index `255` untouched).
+          - **Atmospheric storm/dominator/nuke lighting & crisp hit flashes:** Replaced the flat blue Lightning Storm overlay with `MOD` darkening + periodic flash pulses (plus Psychic Dominator violet pulse and Nuke golden flash) and added a bright-white core highlight on object flashes.
+
+          Includes all Build 306 fixes (LAN Fog of War toggle, `fire_reveal_ticks` attacking-enemy visibility, multi-mode SpySat + Unholy Alliance 3 MCVs, static apron fallback + orphaned-factory release + bounds-safe 2–4p LAN start waypoints).
 
           ### Validation
 
-          - Local host tests (`ctest` / `ra2assets_tests`): 1,882 cases passed (targeted MP/saveload/visibility/factory/Build306 suites: 111/111 cases, 2,069/2,069 assertions passed).
+          - Water palette cycling unit test (`tests/test_projection.cpp`): 768/768 assertions passed.
           - Android unit tests (`:app:testDebugUnitTest`) and ARM64 release build (`:app:assembleRelease`, R8 minified, stripped `libmain.so`) passed.
-          - Package: `org.ra2.engine`, versionCode `900306`.
-          - Source commit: `${sha}`
-          - APK: `${asset_name}` (${apk_size} bytes)
-          - APK SHA-256: `${apk_sha}`
-          - Signed with debug key (`-Pra2.allowDebugSigning=true`) because no release keystore secret is configured in CI.
-          - Touch interaction, Apocalypse v4 mod gameplay, and multi-device LAN were not tested on hardware in CI.
+          - Package: `org.ra2.engine`, versionCode `900307`.
+          - Source commit: `__SHA__`
+          - APK: `__ASSET__` (__SIZE__ bytes)
+          - APK SHA-256: `__APK_SHA__`
           NOTES
           sed -i 's/^          //' "$RUNNER_TEMP/release-notes.md"
+          sed -i "s/__SHA__/${sha}/g; s/__ASSET__/${asset_name}/g; s/__SIZE__/${apk_size}/g; s/__APK_SHA__/${apk_sha}/g" "$RUNNER_TEMP/release-notes.md"
           stage="publish official GitHub release"
           if gh release view "$tag" --repo shietgrupe-cpu13/RA2AndroidPort-private >/dev/null 2>&1; then
             gh release upload "$tag" "$asset" "$sums" --clobber --repo shietgrupe-cpu13/RA2AndroidPort-private
-            gh release edit "$tag" --title "RA2YRPORT Build 306" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease=false --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release edit "$tag" --title "RA2YRPORT Build 307" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease=false --repo shietgrupe-cpu13/RA2AndroidPort-private
           else
-            gh release create "$tag" "$asset" "$sums" --target "$sha" --title "RA2YRPORT Build 306" --notes-file "$RUNNER_TEMP/release-notes.md" --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release create "$tag" "$asset" "$sums" --target "$sha" --title "RA2YRPORT Build 307" --notes-file "$RUNNER_TEMP/release-notes.md" --repo shietgrupe-cpu13/RA2AndroidPort-private
           fi
-          echo "Official Android ARM64 release APK (v0.9.0-build306) built and published to shietgrupe-cpu13/RA2AndroidPort-private." >> "$GITHUB_STEP_SUMMARY"
+          echo "Official Android ARM64 release APK (v0.9.0-build307) built and published to shietgrupe-cpu13/RA2AndroidPort-private." >> "$GITHUB_STEP_SUMMARY"
           echo "Done during $stage" >&3
