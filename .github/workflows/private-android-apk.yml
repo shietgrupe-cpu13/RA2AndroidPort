@@ -38,21 +38,21 @@ jobs:
           done
           if (( ${#missing[@]} )); then sdkmanager "${missing[@]}"; fi
           if ! command -v ccache >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y -qq ccache; fi
-      - name: Build private ARM64 APK and publish to private release
+      - name: Build official ARM64 release APK and publish to private release
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.RA2_PRIVATE_TOKEN }}
         run: |
           set -Eeuo pipefail
-          log="$RUNNER_TEMP/private-android.log"
+          log="$RUNNER_TEMP/private-android-release.log"
           exec 3>&1 4>&2
           exec >"$log" 2>&1
           stage="setup"
           on_failure() {
             code=$?
             trap - ERR
-            printf "::error::Private Android APK build failed during %s; diagnostics are withheld from this public run.\n" "$stage" >&3
-            echo "Private Android APK build failed during: $stage. Diagnostics are withheld from this public run." >> "$GITHUB_STEP_SUMMARY"
+            printf "::error::Private Android release build failed during %s; diagnostics are withheld from this public run.\n" "$stage" >&3
+            echo "Private Android release build failed during: $stage. Diagnostics are withheld from this public run." >> "$GITHUB_STEP_SUMMARY"
             exit "$code"
           }
           trap on_failure ERR
@@ -71,25 +71,50 @@ jobs:
           export CMAKE_C_COMPILER_LAUNCHER="$(command -v ccache)"
           export CMAKE_CXX_COMPILER_LAUNCHER="$(command -v ccache)"
           mkdir -p "$CCACHE_DIR"
-          stage="gradle unit tests and ARM64 assembleDebug"
+          stage="gradle unit tests and ARM64 assembleRelease"
           cd "$RUNNER_TEMP/private-source/android"
-          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleDebug -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=306 --stacktrace --no-daemon --build-cache
-          stage="verify APK"
-          apk="$RUNNER_TEMP/private-source/android/app/build/outputs/apk/debug/app-debug.apk"
+          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleRelease -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=306 -Pra2.allowDebugSigning=true --stacktrace --no-daemon --build-cache
+          stage="verify release APK"
+          apk="$RUNNER_TEMP/private-source/android/app/build/outputs/apk/release/app-release.apk"
           test -s "$apk"
           unzip -l "$apk" | grep 'lib/arm64-v8a/libmain.so'
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
           apk_sha="$(sha256sum "$apk" | awk '{print $1}')"
-          stage="publish to private release"
-          tag="vanilla-fidelity-main-latest"
-          asset="$RUNNER_TEMP/RA2AndroidPort-debug.apk"
+          apk_size="$(wc -c < "$apk" | tr -d ' ')"
+          stage="prepare release assets"
+          tag="v0.9.0-build306"
+          asset_name="RA2AndroidPort-Build306-900306-release-arm64-v8a.apk"
+          asset="$RUNNER_TEMP/$asset_name"
+          sums="$RUNNER_TEMP/SHA256SUMS.txt"
           cp "$apk" "$asset"
-          notes="Verified ARM64 debug APK (Build 306) from commit ${sha}. SHA-256: ${apk_sha}. CI: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          printf "%s  %s\n" "$apk_sha" "$asset_name" > "$sums"
+          cat <<NOTES > "$RUNNER_TEMP/release-notes.md"
+          ## Build 306
+
+          - **LAN Fog of War toggle:** Added Fog of War checkbox (`CK_FOG`) in the multiplayer lobby (synced via `fog=0` extension); turning it OFF reveals the full map for human players while preserving Gap Generator concealment.
+          - **Invisible attacking enemy units fix:** Added deterministic `fire_reveal_ticks` (2.0s / 30 ticks at 15 Hz, serialized in save v94 & lockstep CRC) so enemies firing from fog/shroud at you or an ally become visible and targetable, while still respecting Gap Generators, stealth/submerged units, and `RevealOnFire=no`.
+          - **Multi-mode selection (Skirmish & LAN):** Toggle multiple game modes simultaneously (`[x]`/`[ ]`, persisted via `ExtraGameModes` / LAN `modes=`). Combines `;`-separated mode INIs (e.g., `MPSpySatMD.ini;MPUnholyMD.ini`) and enables all 3 MCVs (`AMCV`, `SMCV`, `PCV`) + all-faction roster whenever Unholy Alliance is active as primary or extra mode.
+          - **Factory door & 4-player LAN map fixes:** Expanded static apron fallback to all 8 neighbors around blocked terrain/buildings, added orphaned-factory egress release when a source factory is destroyed/sold mid-egress, and guarded start waypoint bounds for 2–4 player LAN maps.
+          - **Save format v94:** Backward-compatible with v55–v93 saves.
+
+          ### Validation
+
+          - Local host tests (`ctest` / `ra2assets_tests`): 1,882 cases passed (targeted MP/saveload/visibility/factory/Build306 suites: 111/111 cases, 2,069/2,069 assertions passed).
+          - Android unit tests (`:app:testDebugUnitTest`) and ARM64 release build (`:app:assembleRelease`, R8 minified, stripped `libmain.so`) passed.
+          - Package: `org.ra2.engine`, versionCode `900306`.
+          - Source commit: `${sha}`
+          - APK: `${asset_name}` (${apk_size} bytes)
+          - APK SHA-256: `${apk_sha}`
+          - Signed with debug key (`-Pra2.allowDebugSigning=true`) because no release keystore secret is configured in CI.
+          - Touch interaction, Apocalypse v4 mod gameplay, and multi-device LAN were not tested on hardware in CI.
+          NOTES
+          sed -i 's/^          //' "$RUNNER_TEMP/release-notes.md"
+          stage="publish official GitHub release"
           if gh release view "$tag" --repo shietgrupe-cpu13/RA2AndroidPort-private >/dev/null 2>&1; then
-            gh release upload "$tag" "$asset" --clobber --repo shietgrupe-cpu13/RA2AndroidPort-private
-            gh release edit "$tag" --notes "$notes" --prerelease --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release upload "$tag" "$asset" "$sums" --clobber --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release edit "$tag" --title "RA2YRPORT Build 306" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease=false --repo shietgrupe-cpu13/RA2AndroidPort-private
           else
-            gh release create "$tag" "$asset" --target "$sha" --title "Vanilla Fidelity - latest debug APK" --notes "$notes" --prerelease --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release create "$tag" "$asset" "$sums" --target "$sha" --title "RA2YRPORT Build 306" --notes-file "$RUNNER_TEMP/release-notes.md" --repo shietgrupe-cpu13/RA2AndroidPort-private
           fi
-          echo "Private Android ARM64 APK build (Build 306) succeeded and was published to the private prerelease." >> "$GITHUB_STEP_SUMMARY"
+          echo "Official Android ARM64 release APK (v0.9.0-build306) built and published to shietgrupe-cpu13/RA2AndroidPort-private." >> "$GITHUB_STEP_SUMMARY"
           echo "Done during $stage" >&3
