@@ -73,7 +73,7 @@ jobs:
           mkdir -p "$CCACHE_DIR"
           stage="gradle unit tests and ARM64 assembleRelease"
           cd "$RUNNER_TEMP/private-source/android"
-          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleRelease -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=318 -Pra2.allowDebugSigning=true --stacktrace --no-daemon --build-cache
+          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleRelease -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=319 -Pra2.allowDebugSigning=true --stacktrace --no-daemon --build-cache
           stage="verify release APK"
           apk="$RUNNER_TEMP/private-source/android/app/build/outputs/apk/release/app-release.apk"
           test -s "$apk"
@@ -82,33 +82,27 @@ jobs:
           apk_sha="$(sha256sum "$apk" | awk '{print $1}')"
           apk_size="$(wc -c < "$apk" | tr -d ' ')"
           stage="prepare release assets"
-          tag="v0.9.0-build318"
-          asset_name="RA2AndroidPort-Build318-900318-release-arm64-v8a.apk"
+          tag="v0.9.0-build319"
+          asset_name="RA2AndroidPort-Build319-900319-release-arm64-v8a.apk"
           asset="$RUNNER_TEMP/$asset_name"
           sums="$RUNNER_TEMP/SHA256SUMS.txt"
           cp "$apk" "$asset"
           printf "%s  %s\n" "$apk_sha" "$asset_name" > "$sums"
           cat <<'NOTES' > "$RUNNER_TEMP/release-notes.md"
-          ## Build 318 — FPS Restoration, Skirmish Slave Miner Deploy & Capture Lag Fix
+          ## Build 319 — Slave Miner Deploy Loopholes & Zero-Stall Cross-Faction Prewarm
 
-          Deterministic performance and bug-fix build (zero extra RNG, save format v94 unchanged, lockstep-safe across LAN):
+          Deterministic loophole fixes and capture-stall elimination (zero extra RNG, save format v94 unchanged, lockstep-safe across LAN):
 
-          - **Post-311 FPS restoration:**
-            - Cached building `Height` lookups and added viewport culling in the building pip/occupant overlay loop (`game_scene_controls.inc`), eliminating per-frame `art_ini_.get(...)` scans across off-screen structures.
-            - Guarded `building_disc_drained()` behind `!w.disc_drains().empty()` and removed redundant per-unit `pres_unit_warping()` / `pres_tint_brightness()` work on plain untinted units (`pres_state.inc`).
-            - Hoisted `rad_phase` sine calculation outside the visible-cell loop (`pres_fx.inc`).
-          - **Skirmish Slave Miner deploy fix (`SMIN` → `YAREFN`):**
-            - `order_deploy_mcv()` now verifies each `kDeployRing` path actually reaches its destination before committing, and falls back to `plan_slave_miner_site()` when the immediate ring is blocked instead of rejecting with `CannotDeploy`.
-            - `plan_slave_miner_site()` deploys immediately when the best ranked site is already the miner's current cell.
-            - Right-click/tap on ore with a mobile Slave Miner now deploys nearby or drives to a planned deployment site instead of ignoring the order.
-          - **Faster cross-faction capture:** `ensure_cross_factory_roster_loaded()` skips re-decompressing SHPs already cached in `ua_.shps` when a Soviet engineer captures Allied Airfield Command / Barracks.
+          - **Slave Miner 6–8 cell site-score loophole fixed (`world_yuri.cpp`):** `plan_slave_miner_site()` searched up to `site_radius` (up to 8 cells) around ore, while `score()` hardcoded a 5-cell ore check and rejected every candidate at distance 6–8 as `INT_MAX`. Now uses `ore_check_r = std::max(5, site_radius)`.
+          - **Factory-egress deploy guard (`world_mcv.cpp`, `world_yuri.cpp`):** Guards manual and auto deploy while a Slave Miner / MCV is still rolling out of a War Factory door (`factory_exit_pending && !factory_exit_clear`), preventing premature `CannotDeploy` failures and wasted site scans.
+          - **Zero-stall delayed cross-faction capture prewarm (`realplay_scene.inc`):** Starts background cross-faction roster loading once at frame 300 (~20 s after match start, keeping match-start FPS clean) with a main-thread SHP snapshot so Soviet-captures-Allied-Airfield/Barracks swaps instantly instead of pausing for ~5 s.
 
-          Includes **Build 317 (All-Miners Behavior Overhaul)**, **Build 316**, **Builds 313–315 (Allied, Soviet, Yuri)**, and Builds 306–312 fixes & upgrades.
+          Includes **Build 318 (FPS restoration, Slave Miner deploy & capture fixes)**, **Build 317 (All-Miners Behavior Overhaul)**, **Build 316**, **Builds 313–315 (Allied, Soviet, Yuri)**, and Builds 306–312 fixes & upgrades.
 
           ### Validation
 
           - Android unit tests (`:app:testDebugUnitTest`) and ARM64 release build (`:app:assembleRelease`, R8 minified, stripped `libmain.so`) passed.
-          - Package: `org.ra2.engine`, versionCode `900318`.
+          - Package: `org.ra2.engine`, versionCode `900319`.
           - Source commit: `__SHA__`
           - APK: `__ASSET__` (__SIZE__ bytes)
           - APK SHA-256: `__APK_SHA__`
@@ -118,9 +112,9 @@ jobs:
           stage="publish official GitHub release"
           if gh release view "$tag" --repo shietgrupe-cpu13/RA2AndroidPort-private >/dev/null 2>&1; then
             gh release upload "$tag" "$asset" "$sums" --clobber --repo shietgrupe-cpu13/RA2AndroidPort-private
-            gh release edit "$tag" --title "RA2YRPORT Build 318" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease=false --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release edit "$tag" --title "RA2YRPORT Build 319" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease=false --repo shietgrupe-cpu13/RA2AndroidPort-private
           else
-            gh release create "$tag" "$asset" "$sums" --target "$sha" --title "RA2YRPORT Build 318" --notes-file "$RUNNER_TEMP/release-notes.md" --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release create "$tag" "$asset" "$sums" --target "$sha" --title "RA2YRPORT Build 319" --notes-file "$RUNNER_TEMP/release-notes.md" --repo shietgrupe-cpu13/RA2AndroidPort-private
           fi
-          echo "Official Android ARM64 release APK (v0.9.0-build318) built and published to shietgrupe-cpu13/RA2AndroidPort-private." >> "$GITHUB_STEP_SUMMARY"
+          echo "Official Android ARM64 release APK (v0.9.0-build319) built and published to shietgrupe-cpu13/RA2AndroidPort-private." >> "$GITHUB_STEP_SUMMARY"
           echo "Done during $stage" >&3
