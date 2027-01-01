@@ -73,7 +73,7 @@ jobs:
           mkdir -p "$CCACHE_DIR"
           stage="gradle unit tests and ARM64 assembleRelease"
           cd "$RUNNER_TEMP/private-source/android"
-          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleRelease -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=316 -Pra2.allowDebugSigning=true --stacktrace --no-daemon --build-cache
+          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleRelease -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=317 -Pra2.allowDebugSigning=true --stacktrace --no-daemon --build-cache
           stage="verify release APK"
           apk="$RUNNER_TEMP/private-source/android/app/build/outputs/apk/release/app-release.apk"
           test -s "$apk"
@@ -82,27 +82,31 @@ jobs:
           apk_sha="$(sha256sum "$apk" | awk '{print $1}')"
           apk_size="$(wc -c < "$apk" | tr -d ' ')"
           stage="prepare release assets"
-          tag="v0.9.0-build316"
-          asset_name="RA2AndroidPort-Build316-900316-release-arm64-v8a.apk"
+          tag="v0.9.0-build317"
+          asset_name="RA2AndroidPort-Build317-900317-release-arm64-v8a.apk"
           asset="$RUNNER_TEMP/$asset_name"
           sums="$RUNNER_TEMP/SHA256SUMS.txt"
           cp "$apk" "$asset"
           printf "%s  %s\n" "$apk_sha" "$asset_name" > "$sums"
           cat <<'NOTES' > "$RUNNER_TEMP/release-notes.md"
-          ## Build 316 — Vanilla Feel Variety Pack
+          ## Build 317 — All-Miners Behavior Overhaul
 
-          Presentation-only vanilla-feel variety pack (simulation RNG, save format v94, and lockstep CRC unchanged):
+          Deterministic behavior & feel overhaul across **Yuri Slave Miner (`SMIN`/`SLAV`)**, **Soviet War Miner (`HARV`)**, and **Allied Chrono Miner (`CMIN`)** (zero extra RNG, save format v94 unchanged, lockstep-safe across LAN):
 
-          - **All-superweapon screen flashes & camera shakes:** Distinct screen flashes and shakes for Iron Curtain (crimson), Force Shield (cyan), Chronosphere (electric blue), Genetic Mutator (toxic green), Lightning Storm bolts (ice white), and heavy Nuclear Missile detonation shake.
-          - **Building garrison, Battle Bunker & Yuri Bio Reactor pips:** Occupant pip rows along the foundation bottom corner whenever a garrisonable building, Battle Bunker, or Bio Reactor is selected or occupied (green pips for Bio Reactors, white pips for garrisons/bunkers).
-          - **Manual power-off dimming:** Buildings manually powered down now dim visibly alongside low-power defenses.
+          - **Yuri Slave Miner (`SMIN` / `SLAV`):**
+            - **Mobile Slave Miner destruction/capture liberates slaves:** Destroying or capturing a packed/mobile Slave Miner now properly frees its bound slaves (transferring ownership to the killer on destruction), matching deployed Slave Miner behavior.
+            - **Slaves rally to defend with shovels:** When a deployed or mobile Slave Miner is fighting an enemy within 8 cells, idle/harvesting slaves pause harvesting and rally with their shovels, then automatically resume harvesting once the threat clears.
+            - **Partial-cargo relocation nudge:** When a patch runs dry, workers carrying partial ore/gems are immediately ordered to return and unload instead of stalling Slave Miner auto-relocation.
+            - **Under-attack alert:** Mobile Slave Miners now trigger `EVA_OreMinerUnderAttack` and Radar Event 4 (`HarvesterAttacked`) when damaged.
+          - **Soviet War Miner (`HARV`):** Turreted armed harvesters now passively acquire and defend themselves against enemies inside weapon range while harvesting or moving, without wandering off the ore patch.
+          - **Allied Chrono Miner (`CMIN`):** Now visibly phases translucent and emits `CHRONOSK` sparkles while charging its Chrono warp back to the refinery.
 
-          Includes all Build 315 (Yuri), Build 314 (Soviet), Build 313 (Allied), and Builds 306–312 fixes & upgrades.
+          Includes all Build 316 (Vanilla Feel Variety Pack), Builds 313–315 (Allied, Soviet, Yuri), and Builds 306–312 fixes & upgrades.
 
           ### Validation
 
           - Android unit tests (`:app:testDebugUnitTest`) and ARM64 release build (`:app:assembleRelease`, R8 minified, stripped `libmain.so`) passed.
-          - Package: `org.ra2.engine`, versionCode `900316`.
+          - Package: `org.ra2.engine`, versionCode `900317`.
           - Source commit: `__SHA__`
           - APK: `__ASSET__` (__SIZE__ bytes)
           - APK SHA-256: `__APK_SHA__`
@@ -112,9 +116,9 @@ jobs:
           stage="publish official GitHub release"
           if gh release view "$tag" --repo shietgrupe-cpu13/RA2AndroidPort-private >/dev/null 2>&1; then
             gh release upload "$tag" "$asset" "$sums" --clobber --repo shietgrupe-cpu13/RA2AndroidPort-private
-            gh release edit "$tag" --title "RA2YRPORT Build 316" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease=false --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release edit "$tag" --title "RA2YRPORT Build 317" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease=false --repo shietgrupe-cpu13/RA2AndroidPort-private
           else
-            gh release create "$tag" "$asset" "$sums" --target "$sha" --title "RA2YRPORT Build 316" --notes-file "$RUNNER_TEMP/release-notes.md" --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release create "$tag" "$asset" "$sums" --target "$sha" --title "RA2YRPORT Build 317" --notes-file "$RUNNER_TEMP/release-notes.md" --repo shietgrupe-cpu13/RA2AndroidPort-private
           fi
-          echo "Official Android ARM64 release APK (v0.9.0-build316) built and published to shietgrupe-cpu13/RA2AndroidPort-private." >> "$GITHUB_STEP_SUMMARY"
+          echo "Official Android ARM64 release APK (v0.9.0-build317) built and published to shietgrupe-cpu13/RA2AndroidPort-private." >> "$GITHUB_STEP_SUMMARY"
           echo "Done during $stage" >&3
