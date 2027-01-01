@@ -73,7 +73,7 @@ jobs:
           mkdir -p "$CCACHE_DIR"
           stage="gradle unit tests and ARM64 assembleRelease"
           cd "$RUNNER_TEMP/private-source/android"
-          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleRelease -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=319 -Pra2.allowDebugSigning=true --stacktrace --no-daemon --build-cache
+          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleRelease -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=320 -Pra2.allowDebugSigning=true --stacktrace --no-daemon --build-cache
           stage="verify release APK"
           apk="$RUNNER_TEMP/private-source/android/app/build/outputs/apk/release/app-release.apk"
           test -s "$apk"
@@ -82,27 +82,31 @@ jobs:
           apk_sha="$(sha256sum "$apk" | awk '{print $1}')"
           apk_size="$(wc -c < "$apk" | tr -d ' ')"
           stage="prepare release assets"
-          tag="v0.9.0-build319"
-          asset_name="RA2AndroidPort-Build319-900319-release-arm64-v8a.apk"
+          tag="v0.9.0-build320"
+          asset_name="RA2AndroidPort-Build320-900320-release-arm64-v8a.apk"
           asset="$RUNNER_TEMP/$asset_name"
           sums="$RUNNER_TEMP/SHA256SUMS.txt"
           cp "$apk" "$asset"
           printf "%s  %s\n" "$apk_sha" "$asset_name" > "$sums"
           cat <<'NOTES' > "$RUNNER_TEMP/release-notes.md"
-          ## Build 319 — Slave Miner Deploy Loopholes & Zero-Stall Cross-Faction Prewarm
+          ## Build 320 — Slave Miner Loop & 38 ms Sidebar FPS Spike Fix
 
-          Deterministic loophole fixes and capture-stall elimination (zero extra RNG, save format v94 unchanged, lockstep-safe across LAN):
+          Log-proven fixes targeting the two exact root causes captured in user logs from Build 319 & Build 311 (100% deterministic; zero extra RNG, save format v94 unchanged, lockstep-safe across LAN):
 
-          - **Slave Miner 6–8 cell site-score loophole fixed (`world_yuri.cpp`):** `plan_slave_miner_site()` searched up to `site_radius` (up to 8 cells) around ore, while `score()` hardcoded a 5-cell ore check and rejected every candidate at distance 6–8 as `INT_MAX`. Now uses `ore_check_r = std::max(5, site_radius)`.
-          - **Factory-egress deploy guard (`world_mcv.cpp`, `world_yuri.cpp`):** Guards manual and auto deploy while a Slave Miner / MCV is still rolling out of a War Factory door (`factory_exit_pending && !factory_exit_clear`), preventing premature `CannotDeploy` failures and wasted site scans.
-          - **Zero-stall delayed cross-faction capture prewarm (`realplay_scene.inc`):** Starts background cross-faction roster loading once at frame 300 (~20 s after match start, keeping match-start FPS clean) with a main-thread SHP snapshot so Soviet-captures-Allied-Airfield/Barracks swaps instantly instead of pausing for ~5 s.
+          - **Slave Miner stranded-slave pack/unpack loop fixed (`harvest.cpp`, `world.hpp`, `world_yuri.cpp`):**
+            - Slaves stranded >6 cells away from their deployed Slave Miner with no ore inside their `outside-preference` filter now walk back to the manager's adjacent ring instead of idling forever.
+            - Relocation checks now also verify whether live ore exists around the manager itself before concluding the patch is dry, preventing the Slave Miner from packing up and immediately redeploying on the same spot every 150 frames.
+            - `plan_slave_miner_site()` accepts `(avoid_x, avoid_y)` so a relocating Slave Miner won't pick the exact cell it just packed from.
+          - **36–38 ms `sidebar-roster-refresh` FPS spikes eliminated (`realplay_scene.inc`):**
+            - `rp_sidebar_dependency_signature()` skips pure AI-only buildings so enemy/AI construction and destruction no longer trigger human sidebar rebuilds.
+            - Full-roster eligibility diagnostics (`rp_log_captured_factory_eligibility`, `rp_log_all_faction_eligibility`) now run only when a human factory actually changes.
 
-          Includes **Build 318 (FPS restoration, Slave Miner deploy & capture fixes)**, **Build 317 (All-Miners Behavior Overhaul)**, **Build 316**, **Builds 313–315 (Allied, Soviet, Yuri)**, and Builds 306–312 fixes & upgrades.
+          Includes **Builds 318–319**, **Build 317 (All-Miners Behavior Overhaul)**, **Build 316**, **Builds 313–315 (Allied, Soviet, Yuri)**, and Builds 306–312 fixes & upgrades.
 
           ### Validation
 
           - Android unit tests (`:app:testDebugUnitTest`) and ARM64 release build (`:app:assembleRelease`, R8 minified, stripped `libmain.so`) passed.
-          - Package: `org.ra2.engine`, versionCode `900319`.
+          - Package: `org.ra2.engine`, versionCode `900320`.
           - Source commit: `__SHA__`
           - APK: `__ASSET__` (__SIZE__ bytes)
           - APK SHA-256: `__APK_SHA__`
@@ -112,9 +116,9 @@ jobs:
           stage="publish official GitHub release"
           if gh release view "$tag" --repo shietgrupe-cpu13/RA2AndroidPort-private >/dev/null 2>&1; then
             gh release upload "$tag" "$asset" "$sums" --clobber --repo shietgrupe-cpu13/RA2AndroidPort-private
-            gh release edit "$tag" --title "RA2YRPORT Build 319" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease=false --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release edit "$tag" --title "RA2YRPORT Build 320" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease=false --repo shietgrupe-cpu13/RA2AndroidPort-private
           else
-            gh release create "$tag" "$asset" "$sums" --target "$sha" --title "RA2YRPORT Build 319" --notes-file "$RUNNER_TEMP/release-notes.md" --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release create "$tag" "$asset" "$sums" --target "$sha" --title "RA2YRPORT Build 320" --notes-file "$RUNNER_TEMP/release-notes.md" --repo shietgrupe-cpu13/RA2AndroidPort-private
           fi
-          echo "Official Android ARM64 release APK (v0.9.0-build319) built and published to shietgrupe-cpu13/RA2AndroidPort-private." >> "$GITHUB_STEP_SUMMARY"
+          echo "Official Android ARM64 release APK (v0.9.0-build320) built and published to shietgrupe-cpu13/RA2AndroidPort-private." >> "$GITHUB_STEP_SUMMARY"
           echo "Done during $stage" >&3
