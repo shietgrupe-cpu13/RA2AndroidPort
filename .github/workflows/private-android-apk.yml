@@ -73,7 +73,7 @@ jobs:
           mkdir -p "$CCACHE_DIR"
           stage="gradle unit tests and ARM64 assembleRelease"
           cd "$RUNNER_TEMP/private-source/android"
-          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleRelease -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=314 -Pra2.allowDebugSigning=true --stacktrace --no-daemon --build-cache
+          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleRelease -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=315 -Pra2.allowDebugSigning=true --stacktrace --no-daemon --build-cache
           stage="verify release APK"
           apk="$RUNNER_TEMP/private-source/android/app/build/outputs/apk/release/app-release.apk"
           test -s "$apk"
@@ -82,28 +82,28 @@ jobs:
           apk_sha="$(sha256sum "$apk" | awk '{print $1}')"
           apk_size="$(wc -c < "$apk" | tr -d ' ')"
           stage="prepare release assets"
-          tag="v0.9.0-build314"
-          asset_name="RA2AndroidPort-Build314-900314-release-arm64-v8a.apk"
+          tag="v0.9.0-build315"
+          asset_name="RA2AndroidPort-Build315-900315-release-arm64-v8a.apk"
           asset="$RUNNER_TEMP/$asset_name"
           sums="$RUNNER_TEMP/SHA256SUMS.txt"
           cp "$apk" "$asset"
           printf "%s  %s\n" "$apk_sha" "$asset_name" > "$sums"
           cat <<'NOTES' > "$RUNNER_TEMP/release-notes.md"
-          ## Build 314 — Faction 2/3: Soviet (Tech Level 1–10)
+          ## Build 315 — Faction 3/3: Yuri (Tech Level 1–10)
 
-          Dedicated **Soviet faction** vanilla-feel pass (strictly presentation-only; simulation RNG, save format v94, and lockstep CRC unchanged):
+          Dedicated **Yuri faction** vanilla-feel pass (strictly presentation-only; simulation RNG, save format v94, and lockstep CRC unchanged):
 
-          - **Desolator (`DESO`) pulsing radiation glow:** Radiation fields now pulse smoothly (`0.85..1.00`) across affected cells like vanilla RA2/YR.
-          - **Boris (`BORIS`) MiG laser designator:** Brighter red designator beam with extended visibility (`14` frames) so airstrike targeting reads clearly before MiGs arrive.
-          - **Terror Drone (`DRON`) parasite distress shimmer:** Vehicles infected by a Terror Drone show a subtle pulsing orange-red shimmer alongside rocking and sparks.
-          - **Heavy Soviet impact & destruction shake:** V3, Dreadnought, and Boomer missile impacts trigger punchy camera shake; Demolition Truck (`DTRUCK`) and Kirov (`ZEP`) deaths trigger heavy shake; other `max_hp >= 700` heavy units trigger moderate shake.
+          - **Mastermind (`MIND`) overload glow:** Overloaded Masterminds now pulse red-magenta (`overload_left > 0`) so excess mind-control damage reads clearly.
+          - **Magnetron (`TELE`) lifted-target shimmer:** Vehicles suspended by a Magnetron now show a pulsing violet-magenta magnetic field tint while lifted.
+          - **Floating Disc (`DISK`) active drain tint:** Buildings currently being drained by a Floating Disc darken slightly with a pulsing violet-blue shimmer.
+          - **Genetic Mutator (`YAGNTC`) activation shake:** Genetic Converter activation now triggers a crisp camera shake alongside `GENDEATH` and EVA.
 
-          Includes all Build 313 (Faction 1/3: Allied) and Builds 306–312 fixes & upgrades.
+          Includes all Build 314 (Faction 2/3: Soviet), Build 313 (Faction 1/3: Allied), and Builds 306–312 fixes & upgrades.
 
           ### Validation
 
           - Android unit tests (`:app:testDebugUnitTest`) and ARM64 release build (`:app:assembleRelease`, R8 minified, stripped `libmain.so`) passed.
-          - Package: `org.ra2.engine`, versionCode `900314`.
+          - Package: `org.ra2.engine`, versionCode `900315`.
           - Source commit: `__SHA__`
           - APK: `__ASSET__` (__SIZE__ bytes)
           - APK SHA-256: `__APK_SHA__`
@@ -113,9 +113,9 @@ jobs:
           stage="publish official GitHub release"
           if gh release view "$tag" --repo shietgrupe-cpu13/RA2AndroidPort-private >/dev/null 2>&1; then
             gh release upload "$tag" "$asset" "$sums" --clobber --repo shietgrupe-cpu13/RA2AndroidPort-private
-            gh release edit "$tag" --title "RA2YRPORT Build 314" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease=false --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release edit "$tag" --title "RA2YRPORT Build 315" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease=false --repo shietgrupe-cpu13/RA2AndroidPort-private
           else
-            gh release create "$tag" "$asset" "$sums" --target "$sha" --title "RA2YRPORT Build 314" --notes-file "$RUNNER_TEMP/release-notes.md" --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release create "$tag" "$asset" "$sums" --target "$sha" --title "RA2YRPORT Build 315" --notes-file "$RUNNER_TEMP/release-notes.md" --repo shietgrupe-cpu13/RA2AndroidPort-private
           fi
-          echo "Official Android ARM64 release APK (v0.9.0-build314) built and published to shietgrupe-cpu13/RA2AndroidPort-private." >> "$GITHUB_STEP_SUMMARY"
+          echo "Official Android ARM64 release APK (v0.9.0-build315) built and published to shietgrupe-cpu13/RA2AndroidPort-private." >> "$GITHUB_STEP_SUMMARY"
           echo "Done during $stage" >&3
