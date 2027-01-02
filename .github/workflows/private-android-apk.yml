@@ -73,7 +73,7 @@ jobs:
           mkdir -p "$CCACHE_DIR"
           stage="gradle unit tests and ARM64 assembleRelease"
           cd "$RUNNER_TEMP/private-source/android"
-          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleRelease -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=322 -Pra2.allowDebugSigning=true --stacktrace --no-daemon --build-cache
+          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleRelease -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=323 -Pra2.allowDebugSigning=true --stacktrace --no-daemon --build-cache
           stage="verify release APK"
           apk="$RUNNER_TEMP/private-source/android/app/build/outputs/apk/release/app-release.apk"
           test -s "$apk"
@@ -82,33 +82,31 @@ jobs:
           apk_sha="$(sha256sum "$apk" | awk '{print $1}')"
           apk_size="$(wc -c < "$apk" | tr -d ' ')"
           stage="prepare release assets"
-          tag="v0.9.0-build322"
-          asset_name="RA2AndroidPort-Build322-900322-release-arm64-v8a.apk"
+          tag="v0.9.0-build323"
+          asset_name="RA2AndroidPort-Build323-900323-release-arm64-v8a.apk"
           asset="$RUNNER_TEMP/$asset_name"
           sums="$RUNNER_TEMP/SHA256SUMS.txt"
           cp "$apk" "$asset"
           printf "%s  %s\n" "$apk_sha" "$asset_name" > "$sums"
           cat <<'NOTES' > "$RUNNER_TEMP/release-notes.md"
-          ## Build 322 — LAN Sidebar Lag, Jumpjet 8-Way Facing, Overbright Lighting & Cameo Guard
+          ## Build 323 — Mod Cameo Overflow/Black Box Fix & Defense Voxel Turrets
 
-          Log-proven fixes covering 4 verified issues from Build 313–321 reports (deterministic; zero extra RNG, save format v94 unchanged, lockstep-safe across LAN):
+          Targeted fixes verified from Build 322 `middleeast` mod screenshots and logs (deterministic; zero extra RNG, save format v94 unchanged, lockstep-safe across LAN):
 
-          - **4-player LAN `sidebar-roster-refresh` spikes fixed (`engine/realplay_scene.inc`):**
-            - Filters `rp_sidebar_dependency_signature()` and `producer_signature` to the local house (plus mind-controlled buildings via `mc_controller`), eliminating the `39.5–62 ms` opponent-triggered sidebar rebuild spikes seen in both Build 313 and Build 321 LAN logs.
-          - **Jumpjet 8-way facing fixed for all mods (`engine/world.cpp`):**
-            - Widens jumpjet 8-way sprite facing sync from `JUMPJET`/`ROCK` only to all `u.is_infantry`, fixing `LUNR` (Cosmonaut) and mod jumpjet infantry staying locked on their spawn facing while flying left/right.
-          - **Overbright glowing ground & building blowout fixed (`engine/pres_light.inc`):**
-            - Caps `PresLight` lighting at `1.0x` instead of running the `> 1.0x` `xmap_` multiply pass (`SDL_BLENDMODE_MUL`, `alpha=0`), eliminating the harsh shiny white/lavender ground patches under Chrono Towers, lamps, and lit mod buildings on daylight maps (present since Build 313+) while preserving night/dark-map lighting and saving a fullscreen render-target pass.
-          - **Blank sidebar cameo box guard (`engine/asset_search.inc`):**
-            - Rejects mod cameo SHPs with an empty `0x0` frame 0 so they fall back cleanly instead of drawing a blank slot under the build clock.
+          - **Mod cameo `60x48` validation guard (`engine/asset_search.inc`):**
+            - Enforces `width == 60 && height == 48` (plus non-empty frame 0) in `asset_mod_cameo_override()` so full building or unit world sprites sharing a bare ID cannot be accepted as sidebar cameos.
+          - **Sidebar cameo lookup priority fixed (`engine/main.cpp`):**
+            - Checks `Cameo=` and `*ICON` names (`mod_cameo_names`) and `cameo.mix` before bare `image`/`art_id`/`id` names in both `load_unit_roster_table` and `load_building_assets`, fixing black cameo boxes and giant overflowing world sprites on the bottom-right sidebar.
+          - **Defense voxel turret INI boolean parsing (`engine/pres_turret.inc`):**
+            - Accepts `TurretAnimIsVoxel` values starting with `t`, `y`, or equal to `1` (`true`, `yes`, `1`) instead of `t` only, restoring missing voxel turrets on Hammer (`GAHAMM`), Sentinel (`NASENT`), SAM Site (`NASAMS`), and mod defenses.
 
-          Includes **Build 321** (loose `audio.bag`/`audio.idx` banks & common mod art subfolders), **Build 320** (Slave Miner stranded-slave loop & FPS fixes), **Builds 318–319**, **Build 317 (All-Miners Behavior Overhaul)**, **Build 316**, **Builds 313–315 (Allied, Soviet, Yuri)**, and Builds 306–312 fixes & upgrades.
+          Includes **Build 322** (LAN sidebar roster lag spikes, jumpjet 8-way facing, overbright lighting cap, blank cameo guard), **Build 321** (loose `audio.bag`/`audio.idx` banks & common mod art subfolders), **Build 320** (Slave Miner stranded-slave loop & FPS fixes), **Builds 318–319**, **Build 317 (All-Miners Behavior Overhaul)**, **Build 316**, **Builds 313–315 (Allied, Soviet, Yuri)**, and Builds 306–312 fixes & upgrades.
 
           ### Validation
 
-          - Host regression suite: `1,886 / 1,886` passed (`187,162` assertions, `0` failed).
           - Android unit tests (`:app:testDebugUnitTest`) and ARM64 release build (`:app:assembleRelease`, R8 minified, stripped `libmain.so`) passed.
-          - Package: `org.ra2.engine`, versionCode `900322`.
+          - All 3 Build 323 source files compile inside the Android/desktop app target.
+          - Package: `org.ra2.engine`, versionCode `900323`.
           - Source commit: `__SHA__`
           - APK: `__ASSET__` (__SIZE__ bytes)
           - APK SHA-256: `__APK_SHA__`
@@ -118,9 +116,9 @@ jobs:
           stage="publish official GitHub release"
           if gh release view "$tag" --repo shietgrupe-cpu13/RA2AndroidPort-private >/dev/null 2>&1; then
             gh release upload "$tag" "$asset" "$sums" --clobber --repo shietgrupe-cpu13/RA2AndroidPort-private
-            gh release edit "$tag" --title "RA2YRPORT Build 322" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease=false --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release edit "$tag" --title "RA2YRPORT Build 323" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease=false --repo shietgrupe-cpu13/RA2AndroidPort-private
           else
-            gh release create "$tag" "$asset" "$sums" --target "$sha" --title "RA2YRPORT Build 322" --notes-file "$RUNNER_TEMP/release-notes.md" --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release create "$tag" "$asset" "$sums" --target "$sha" --title "RA2YRPORT Build 323" --notes-file "$RUNNER_TEMP/release-notes.md" --repo shietgrupe-cpu13/RA2AndroidPort-private
           fi
-          echo "Official Android ARM64 release APK (v0.9.0-build322) built and published to shietgrupe-cpu13/RA2AndroidPort-private." >> "$GITHUB_STEP_SUMMARY"
+          echo "Official Android ARM64 release APK (v0.9.0-build323) built and published to shietgrupe-cpu13/RA2AndroidPort-private." >> "$GITHUB_STEP_SUMMARY"
           echo "Done during $stage" >&3
