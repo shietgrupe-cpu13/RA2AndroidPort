@@ -73,7 +73,7 @@ jobs:
           mkdir -p "$CCACHE_DIR"
           stage="gradle unit tests and ARM64 assembleRelease"
           cd "$RUNNER_TEMP/private-source/android"
-          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleRelease -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=323 -Pra2.allowDebugSigning=true --stacktrace --no-daemon --build-cache
+          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleRelease -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=324 -Pra2.allowDebugSigning=true --stacktrace --no-daemon --build-cache
           stage="verify release APK"
           apk="$RUNNER_TEMP/private-source/android/app/build/outputs/apk/release/app-release.apk"
           test -s "$apk"
@@ -82,31 +82,36 @@ jobs:
           apk_sha="$(sha256sum "$apk" | awk '{print $1}')"
           apk_size="$(wc -c < "$apk" | tr -d ' ')"
           stage="prepare release assets"
-          tag="v0.9.0-build323"
-          asset_name="RA2AndroidPort-Build323-900323-release-arm64-v8a.apk"
+          tag="v0.9.0-build324"
+          asset_name="RA2AndroidPort-Build324-900324-release-arm64-v8a.apk"
           asset="$RUNNER_TEMP/$asset_name"
           sums="$RUNNER_TEMP/SHA256SUMS.txt"
           cp "$apk" "$asset"
           printf "%s  %s\n" "$apk_sha" "$asset_name" > "$sums"
           cat <<'NOTES' > "$RUNNER_TEMP/release-notes.md"
-          ## Build 323 — Mod Cameo Overflow/Black Box Fix & Defense Voxel Turrets
+          ## Build 324 — Touch Placement & Repair Options, Live Banner, Prewarm & Mod Health Summary
 
-          Targeted fixes verified from Build 322 `middleeast` mod screenshots and logs (deterministic; zero extra RNG, save format v94 unchanged, lockstep-safe across LAN):
+          Touch usability, LAN Engineer capture responsiveness, and mod diagnostics improvements:
 
-          - **Mod cameo `60x48` validation guard (`engine/asset_search.inc`):**
-            - Enforces `width == 60 && height == 48` (plus non-empty frame 0) in `asset_mod_cameo_override()` so full building or unit world sprites sharing a bare ID cannot be accepted as sidebar cameos.
-          - **Sidebar cameo lookup priority fixed (`engine/main.cpp`):**
-            - Checks `Cameo=` and `*ICON` names (`mod_cameo_names`) and `cameo.mix` before bare `image`/`art_id`/`id` names in both `load_unit_roster_table` and `load_building_assets`, fixing black cameo boxes and giant overflowing world sprites on the bottom-right sidebar.
-          - **Defense voxel turret INI boolean parsing (`engine/pres_turret.inc`):**
-            - Accepts `TurretAnimIsVoxel` values starting with `t`, `y`, or equal to `1` (`true`, `yes`, `1`) instead of `t` only, restoring missing voxel turrets on Hammer (`GAHAMM`), Sentinel (`NASENT`), SAM Site (`NASAMS`), and mod defenses.
+          - **Single-tap building placement option (`engine/touch_bar.inc`, `engine/touch_ui.inc`, `TouchSettings.java`, `RA2Activity.java`):**
+            - New **"Single-tap building placement (build on first tap)"** toggle in **Touch controls** (`touch_single_tap_place`, default `false`).
+            - Two-tap preview mode now has a **`±1` cell drift tolerance**, locks confirmation to **valid (`placement_ok`) spots only**, and updates the live banner to **`TAP AGAIN TO BUILD <NAME>`** or **`INVALID SPOT - TAP GREEN AREA`**.
+          - **Optional single-tap building repair:**
+            - New **"Single-tap building repair (repair on first tap)"** toggle in **Touch controls** (`touch_single_tap_repair`, default `false`). Sell and Superweapon remain two-tap to prevent accidental clicks.
+          - **HUD layout export/import parity (`TouchSettings.java`):**
+            - `RA2-HUD-Layout.json` export and import now preserve both `singleTapPlace` and `singleTapRepair`.
+          - **Non-blocking cross-faction roster prewarm (`engine/realplay_scene.inc`, `engine/realplay_probe.inc`):**
+            - Starts background cross-faction roster prewarm earlier (`ability_frame() >= 45` instead of `300`) and adopts finished results non-blockingly on idle frames (`wait_for(0)`), reducing the ~5s Engineer capture hitch in LAN matches.
+          - **Launcher mod health summary (`ModInspectionSupport.java`, `ModInspectionSupportTest.java`):**
+            - Prepends a compact `=== Mod Health Summary ===` header to compatibility report previews when warnings exist, listing counts and up to 8 unique samples each for missing models, missing cameos, unresolved prerequisites, and missing factory chains.
 
-          Includes **Build 322** (LAN sidebar roster lag spikes, jumpjet 8-way facing, overbright lighting cap, blank cameo guard), **Build 321** (loose `audio.bag`/`audio.idx` banks & common mod art subfolders), **Build 320** (Slave Miner stranded-slave loop & FPS fixes), **Builds 318–319**, **Build 317 (All-Miners Behavior Overhaul)**, **Build 316**, **Builds 313–315 (Allied, Soviet, Yuri)**, and Builds 306–312 fixes & upgrades.
+          Includes **Build 323** (`60x48` cameo validation, `Cameo=`/`*ICON` lookup priority, `TurretAnimIsVoxel=true`/`yes`/`1`), **Build 322** (LAN sidebar spikes, jumpjet 8-way facing, overbright lighting cap), **Build 321**, **Build 320**, **Build 317**, and earlier fixes.
 
           ### Validation
 
+          - `ModInspectionSupportTest` passed locally (`5/5`, JUnit 4.13.2).
           - Android unit tests (`:app:testDebugUnitTest`) and ARM64 release build (`:app:assembleRelease`, R8 minified, stripped `libmain.so`) passed.
-          - All 3 Build 323 source files compile inside the Android/desktop app target.
-          - Package: `org.ra2.engine`, versionCode `900323`.
+          - Package: `org.ra2.engine`, versionCode `900324`.
           - Source commit: `__SHA__`
           - APK: `__ASSET__` (__SIZE__ bytes)
           - APK SHA-256: `__APK_SHA__`
@@ -116,9 +121,9 @@ jobs:
           stage="publish official GitHub release"
           if gh release view "$tag" --repo shietgrupe-cpu13/RA2AndroidPort-private >/dev/null 2>&1; then
             gh release upload "$tag" "$asset" "$sums" --clobber --repo shietgrupe-cpu13/RA2AndroidPort-private
-            gh release edit "$tag" --title "RA2YRPORT Build 323" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease=false --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release edit "$tag" --title "RA2YRPORT Build 324" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease=false --repo shietgrupe-cpu13/RA2AndroidPort-private
           else
-            gh release create "$tag" "$asset" "$sums" --target "$sha" --title "RA2YRPORT Build 323" --notes-file "$RUNNER_TEMP/release-notes.md" --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release create "$tag" "$asset" "$sums" --target "$sha" --title "RA2YRPORT Build 324" --notes-file "$RUNNER_TEMP/release-notes.md" --repo shietgrupe-cpu13/RA2AndroidPort-private
           fi
-          echo "Official Android ARM64 release APK (v0.9.0-build323) built and published to shietgrupe-cpu13/RA2AndroidPort-private." >> "$GITHUB_STEP_SUMMARY"
+          echo "Official Android ARM64 release APK (v0.9.0-build324) built and published to shietgrupe-cpu13/RA2AndroidPort-private." >> "$GITHUB_STEP_SUMMARY"
           echo "Done during $stage" >&3
