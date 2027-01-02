@@ -73,7 +73,7 @@ jobs:
           mkdir -p "$CCACHE_DIR"
           stage="gradle unit tests and ARM64 assembleRelease"
           cd "$RUNNER_TEMP/private-source/android"
-          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleRelease -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=324 -Pra2.allowDebugSigning=true --stacktrace --no-daemon --build-cache
+          env -u GH_TOKEN gradle :app:testDebugUnitTest :app:assembleRelease -Pra2.abis=arm64-v8a -Pra2.jobs=4 -Pra2.buildNumber=325 -Pra2.allowDebugSigning=true --stacktrace --no-daemon --build-cache
           stage="verify release APK"
           apk="$RUNNER_TEMP/private-source/android/app/build/outputs/apk/release/app-release.apk"
           test -s "$apk"
@@ -82,36 +82,53 @@ jobs:
           apk_sha="$(sha256sum "$apk" | awk '{print $1}')"
           apk_size="$(wc -c < "$apk" | tr -d ' ')"
           stage="prepare release assets"
-          tag="v0.9.0-build324"
-          asset_name="RA2AndroidPort-Build324-900324-release-arm64-v8a.apk"
+          tag="v0.9.0-build325"
+          asset_name="RA2AndroidPort-Build325-900325-release-arm64-v8a.apk"
           asset="$RUNNER_TEMP/$asset_name"
           sums="$RUNNER_TEMP/SHA256SUMS.txt"
           cp "$apk" "$asset"
           printf "%s  %s\n" "$apk_sha" "$asset_name" > "$sums"
           cat <<'NOTES' > "$RUNNER_TEMP/release-notes.md"
-          ## Build 324 — Touch Placement & Repair Options, Live Banner, Prewarm & Mod Health Summary
+          ## Build 325 — Vanilla YR Fidelity Overhaul (Waves 1–4)
 
-          Touch usability, LAN Engineer capture responsiveness, and mod diagnostics improvements:
+          Four-wave parity upgrade referencing authentic YR mechanics, audio, visuals, and AI (save format v94 unchanged, `Building` arity 67/67):
 
-          - **Single-tap building placement option (`engine/touch_bar.inc`, `engine/touch_ui.inc`, `TouchSettings.java`, `RA2Activity.java`):**
-            - New **"Single-tap building placement (build on first tap)"** toggle in **Touch controls** (`touch_single_tap_place`, default `false`).
-            - Two-tap preview mode now has a **`±1` cell drift tolerance**, locks confirmation to **valid (`placement_ok`) spots only**, and updates the live banner to **`TAP AGAIN TO BUILD <NAME>`** or **`INVALID SPOT - TAP GREEN AREA`**.
-          - **Optional single-tap building repair:**
-            - New **"Single-tap building repair (repair on first tap)"** toggle in **Touch controls** (`touch_single_tap_repair`, default `false`). Sell and Superweapon remain two-tap to prevent accidental clicks.
-          - **HUD layout export/import parity (`TouchSettings.java`):**
-            - `RA2-HUD-Layout.json` export and import now preserve both `singleTapPlace` and `singleTapRepair`.
-          - **Non-blocking cross-faction roster prewarm (`engine/realplay_scene.inc`, `engine/realplay_probe.inc`):**
-            - Starts background cross-faction roster prewarm earlier (`ability_frame() >= 45` instead of `300`) and adopts finished results non-blockingly on idle frames (`wait_for(0)`), reducing the ~5s Engineer capture hitch in LAN matches.
-          - **Launcher mod health summary (`ModInspectionSupport.java`, `ModInspectionSupportTest.java`):**
-            - Prepends a compact `=== Mod Health Summary ===` header to compatibility report previews when warnings exist, listing counts and up to 8 unique samples each for missing models, missing cameos, unresolved prerequisites, and missing factory chains.
+          - **Wave 1 — Audio, EVA, Voices & Music:**
+            - Mixer voice pool raised from `16` to `48` (`engine/audio_mixer.hpp`).
+            - YR superweapon EVA (`PsychicDominator`, `GeneticMutator`, `PsychicReveal`, `SpyPlane` detected/ready + `EVA_GeneticMutatorActivated` fix).
+            - Added `EVA_RobotTanksOffline` / `EVA_RobotTanksBackOnline`, `EVA_UnitSold` (Grinder), `PackupSound`, `BuildingAbandonedSound`, positional `BuildingSlam`, and sidebar/HUD click SFX (`GUITabSound`, `GUIBuildSound`, `GenericClick`, `ScoldSound`).
+            - Fixed hardcoded house-`0` EVA bugs (`EVA_NewConstructionOptions` and victim infiltration EVA).
+            - Added `VoiceDie=` playback and comma-separated voice list splitting (`pick_report` in `queue_voice`).
+            - Playlist & jukebox prefer YR/mod `thememd.ini` (falling back to RA2 `theme.ini`).
+          - **Wave 2 — Visuals, VFX & HUD:**
+            - Restored Fog of War per-cell terrain dimming (`iso_renderer.cpp`).
+            - Attack target lines render **red** with endpoint diamond (`iso_renderer.cpp`).
+            - Distinct **crimson** Iron Curtain tint and **blue** Force Shield tint (presentation-only `pres_state.inc`).
+            - Storm/Dominator atmospheric darkening moved before shroud so black shroud stays pitch-black; removed repeated Nuke 19-tick flash loop.
+            - Fixed `MoveFlash=RING` half-cell offset and high-bridge height; enabled buildup/sell building shadows; animated rally cursor (`rate=4`); periodic ore twinkle refresh for newly grown ore.
+          - **Wave 3 — Combat & Unit Fidelity:**
+            - Prism/shrapnel splits skip allies (`!is_enemy`) and also hit nearby enemy buildings (`combat.cpp`).
+            - Battle Fortress `OpenTopped` splash firing via `damage_area` (`world_w5.cpp`).
+            - Magnetron drop XP credit and anti-softlock destroy when no free cell exists within radius 3.
+            - Psychic Dominator overrides existing mind-control links and grants permanent `immune_psionics`.
+            - Enabled non-underwater `Cloakable=yes`, `SensorArray=yes` buildings, and allied sonar sharing (`world_an.cpp`).
+            - Force Shield clears armed C4; Yuri Prime blocked by Iron Curtain/Force Shield; Floating Disc blackout requires `power > 0`; parasite/squid kill XP credit.
+          - **Wave 4 — Economy, AI & Sidebar UX:**
+            - Yuri AI now fires `PsychicDominator`, `GeneticConverter`, and defensive `ForceShield`.
+            - AI base defense response scrambles against attacking aircraft too.
+            - Ore Purifier respects low-power / power-off state.
+            - Grinder refunds 100% (or `Soylent=`) plus carried transport passengers.
+            - Cloning Vats skip `BuildLimit=1` commandos and rally clones to the Vat's rally point.
+            - Service Depot clears `manual_hold` on serviced harvesters so they resume harvesting.
+            - Sidebar unit right-click dequeues queued backlog copies before holding; `Shift+Left-Click` queues up to 5.
 
-          Includes **Build 323** (`60x48` cameo validation, `Cameo=`/`*ICON` lookup priority, `TurretAnimIsVoxel=true`/`yes`/`1`), **Build 322** (LAN sidebar spikes, jumpjet 8-way facing, overbright lighting cap), **Build 321**, **Build 320**, **Build 317**, and earlier fixes.
+          Includes **Build 324** (single-tap touch placement/repair options, live placement banner, non-blocking cross-faction prewarm, launcher mod health summary) and **Builds 306–323**.
 
           ### Validation
 
-          - `ModInspectionSupportTest` passed locally (`5/5`, JUnit 4.13.2).
+          - Host regression suite (`ra2assets_tests`): **1,886 / 1,886 passed** (`187,194` assertions, `0` failed, `0` skipped).
           - Android unit tests (`:app:testDebugUnitTest`) and ARM64 release build (`:app:assembleRelease`, R8 minified, stripped `libmain.so`) passed.
-          - Package: `org.ra2.engine`, versionCode `900324`.
+          - Package: `org.ra2.engine`, versionCode `900325`.
           - Source commit: `__SHA__`
           - APK: `__ASSET__` (__SIZE__ bytes)
           - APK SHA-256: `__APK_SHA__`
@@ -121,9 +138,9 @@ jobs:
           stage="publish official GitHub release"
           if gh release view "$tag" --repo shietgrupe-cpu13/RA2AndroidPort-private >/dev/null 2>&1; then
             gh release upload "$tag" "$asset" "$sums" --clobber --repo shietgrupe-cpu13/RA2AndroidPort-private
-            gh release edit "$tag" --title "RA2YRPORT Build 324" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease=false --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release edit "$tag" --title "RA2YRPORT Build 325" --notes-file "$RUNNER_TEMP/release-notes.md" --prerelease=false --repo shietgrupe-cpu13/RA2AndroidPort-private
           else
-            gh release create "$tag" "$asset" "$sums" --target "$sha" --title "RA2YRPORT Build 324" --notes-file "$RUNNER_TEMP/release-notes.md" --repo shietgrupe-cpu13/RA2AndroidPort-private
+            gh release create "$tag" "$asset" "$sums" --target "$sha" --title "RA2YRPORT Build 325" --notes-file "$RUNNER_TEMP/release-notes.md" --repo shietgrupe-cpu13/RA2AndroidPort-private
           fi
-          echo "Official Android ARM64 release APK (v0.9.0-build324) built and published to shietgrupe-cpu13/RA2AndroidPort-private." >> "$GITHUB_STEP_SUMMARY"
+          echo "Official Android ARM64 release APK (v0.9.0-build325) built and published to shietgrupe-cpu13/RA2AndroidPort-private." >> "$GITHUB_STEP_SUMMARY"
           echo "Done during $stage" >&3
